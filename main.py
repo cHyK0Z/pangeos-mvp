@@ -7,9 +7,6 @@ from fastapi.responses import HTMLResponse
 
 load_dotenv()
 
-DATABASE_URL = os.getenv("DATABASE_URL")
-DSN = DATABASE_URL.replace("postgresql+asyncpg://", "postgresql://")
-
 app = FastAPI(title="TG MiniApp Backend")
 
 app.add_middleware(
@@ -62,18 +59,32 @@ PAGE = """<!doctype html>
 </body>
 </html>"""
 
+print("APP IMPORT OK; PORT =", os.getenv("PORT"))
+
 @app.get("/", response_class=HTMLResponse)
 def index():
     return PAGE
 
 @app.get("/health")
-def health_check():
+def health():
     return {"status": "ok"}
+
+@app.get("/health/env")
+def health_env():
+    return {
+        "database_url_set": bool(os.getenv("DATABASE_URL")),
+        "bot_token_set": bool(os.getenv("BOT_TOKEN")),
+        "port": os.getenv("PORT"),
+    }
 
 @app.get("/health/db")
 async def health_db():
+    url = os.getenv("DATABASE_URL")
+    if not url:
+        return {"database": "error", "detail": "DATABASE_URL not set"}
+    dsn = url.replace("postgresql+asyncpg://", "postgresql://")
     try:
-        conn = await asyncpg.connect(dsn=DSN, ssl="require", statement_cache_size=0)
+        conn = await asyncpg.connect(dsn=dsn, ssl="require", statement_cache_size=0)
         try:
             value = await conn.fetchval("SELECT 1")
         finally:
