@@ -12,7 +12,6 @@ app = FastAPI(title="TG MiniApp Backend")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True,
                    allow_methods=["*"], allow_headers=["*"])
 
-# Док №5 §3.6 и док №2 §5.18: допустимый возраст подписи — 5–10 минут.
 AUTH_MAX_AGE_SECONDS = 600
 
 PAGE = """<!doctype html>
@@ -37,11 +36,13 @@ PAGE = """<!doctype html>
   <h1>🌍 PanGeos — MVP</h1>
   <p id="status">Загрузка…</p>
   <p id="user"></p>
+  <p id="account"></p>
 </div>
 <script>
   const tg = window.Telegram && window.Telegram.WebApp;
   const status = document.getElementById('status');
   const user = document.getElementById('user');
+  const account = document.getElementById('account');
   if (tg && tg.initData) {
     tg.ready(); tg.expand();
     status.textContent = 'Проверяем подпись Telegram…';
@@ -49,12 +50,21 @@ PAGE = """<!doctype html>
                         body: JSON.stringify({initData: tg.initData})})
       .then(r => r.json())
       .then(d => {
-        if (d.ok) {
-          status.innerHTML = '<span class="ok">✅ Подпись Telegram проверена сервером</span>';
-          const u = d.user || {};
-          user.textContent = 'Привет, ' + (u.first_name||'') + '! id=' + (u.id||'');
+        if (!d.ok) { status.innerHTML = '<span class="bad">❌ Подпись не прошла: '+(d.detail||'')+'</span>'; return; }
+        status.innerHTML = '<span class="ok">✅ Подпись Telegram проверена сервером</span>';
+        const u = d.user || {};
+        user.textContent = 'Привет, ' + (u.first_name||'') + '! id=' + (u.id||'');
+        return fetch('/api/me', {method:'POST', headers:{'Content-Type':'application/json'},
+                                 body: JSON.stringify({initData: tg.initData})}).then(r=>r.json());
+      })
+      .then(m => {
+        if (!m) return;
+        if (m.ok && m.registered) {
+          account.innerHTML = '<span class="ok">✅ Аккаунт в базе: баланс ' + m.balance + ', ЕНС ' + m.ens_balance + '</span>';
+        } else if (m.ok) {
+          account.textContent = 'ℹ️ Аккаунт ещё не создан (регистрация не завершена). Это нормально на данном этапе.';
         } else {
-          status.innerHTML = '<span class="bad">❌ Подпись не прошла: ' + (d.detail||'') + '</span>';
+          account.innerHTML = '<span class="bad">❌ ' + (m.detail||'ошибка') + '</span>';
         }
       })
       .catch(e => { status.innerHTML = '<span class="bad">❌ Ошибка запроса: ' + e + '</span>'; });
@@ -91,15 +101,44 @@ def _check_init_data(init_data: str, bot_token: str):
         return None, "expired: %d sec (max %d)" % (int(age), AUTH_MAX_AGE_SECONDS)
     return json.loads(data.get("user", "null")), None
 
-@app.post("/api/auth")
-def api_auth(payload: AuthIn):
+def _get_user_or_err(init_data):
     token = os.getenv("BOT_TOKEN")
     if not token:
-        return {"ok": False, "detail": "BOT_TOKEN not set"}
-    user, err = _check_init_data(payload.initData, token)
+        return None, "BOT_TOKEN not set"
+    return _check_init_data(init_data, token)
+
+@app.post("/api/auth")
+def api_auth(payload: AuthIn):
+    user, err = _get_user_or_err(payload.initData)
     if err:
         return {"ok": False, "detail": err}
     return {"ok": True, "user": user}
+
+@app.post("/api/me")
+async def api_me(payload: AuthIn):
+    user, err = _get_user_or_err(payload.initData)
+    if err:
+        return {"ok": False, "detail": err}
+    tg_id = (user or {}).get("id")
+    url = os.getenv("DATABASE_URL")
+    if not url:
+        return {"ok": False, "detail": "DATABASE_URL not set"}
+    dsn = url.replace("postgresql+asyncpg://", "postgresql://")
+    try:
+        conn = await asyncpg.connect(dsn=dsn, ssl="require", statement_cache_size=0)
+        try:
+            row = await conn.fetchrow(
+                "select balance, ens_balance, registration_complete, nickname "
+                "from users where telegram_id=$1", tg_id)
+        finally:
+            await conn.close()
+    except Exception as e:
+        return {"ok": False, "detail": str(e)}
+    if row is None:
+        return {"ok": True, "registered": False}
+    return {"ok": True, "registered": True,
+            "balance": float(row["balance"]), "ens_balance": float(row["ens_balance"]),
+            "registration_complete": row["registration_complete"], "nickname": row["nickname"]}
 
 @app.get("/", response_class=HTMLResponse)
 def index():
