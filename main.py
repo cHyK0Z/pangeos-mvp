@@ -12,6 +12,9 @@ app = FastAPI(title="TG MiniApp Backend")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True,
                    allow_methods=["*"], allow_headers=["*"])
 
+# Док №5 §3.6 и док №2 §5.18: допустимый возраст подписи — 5–10 минут.
+AUTH_MAX_AGE_SECONDS = 600
+
 PAGE = """<!doctype html>
 <html lang="ru">
 <head>
@@ -77,8 +80,15 @@ def _check_init_data(init_data: str, bot_token: str):
     computed = hmac.new(secret, check_string.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(computed, received):
         return None, "bad signature"
-    if time.time() - int(data.get("auth_date", "0")) > 86400:
-        return None, "expired"
+    try:
+        auth_date = int(data.get("auth_date", "0"))
+    except ValueError:
+        return None, "bad auth_date"
+    age = time.time() - auth_date
+    if age < -60:
+        return None, "auth_date in future"
+    if age > AUTH_MAX_AGE_SECONDS:
+        return None, "expired: %d sec (max %d)" % (int(age), AUTH_MAX_AGE_SECONDS)
     return json.loads(data.get("user", "null")), None
 
 @app.post("/api/auth")
