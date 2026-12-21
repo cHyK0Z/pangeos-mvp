@@ -1,21 +1,16 @@
-import os
+import os, json, time, hmac, hashlib
+from urllib.parse import parse_qsl
 import asyncpg
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
 
 load_dotenv()
-
 app = FastAPI(title="TG MiniApp Backend")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True,
+                   allow_methods=["*"], allow_headers=["*"])
 
 PAGE = """<!doctype html>
 <html lang="ru">
@@ -31,7 +26,7 @@ PAGE = """<!doctype html>
         box-shadow:0 8px 30px rgba(0,0,0,.4)}
   h1{margin:0 0 8px;font-size:22px}
   p{margin:6px 0;color:#aab3d6}
-  .ok{color:#7CFC9A}
+  .ok{color:#7CFC9A}.bad{color:#ff8080}
 </style>
 </head>
 <body>
@@ -44,22 +39,57 @@ PAGE = """<!doctype html>
   const tg = window.Telegram && window.Telegram.WebApp;
   const status = document.getElementById('status');
   const user = document.getElementById('user');
-  if (tg) {
-    tg.ready();
-    tg.expand();
-    status.innerHTML = '<span class="ok">✅ Открыто внутри Telegram</span>';
-    const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
-    user.textContent = u
-      ? ('Привет, ' + (u.first_name || '') + ' ' + (u.last_name || '') + '! id=' + u.id)
-      : 'initData пуст';
+  if (tg && tg.initData) {
+    tg.ready(); tg.expand();
+    status.textContent = 'Проверяем подпись Telegram…';
+    fetch('/api/auth', {method:'POST', headers:{'Content-Type':'application/json'},
+                        body: JSON.stringify({initData: tg.initData})})
+      .then(r => r.json())
+      .then(d => {
+        if (d.ok) {
+          status.innerHTML = '<span class="ok">✅ Подпись Telegram проверена сервером</span>';
+          const u = d.user || {};
+          user.textContent = 'Привет, ' + (u.first_name||'') + '! id=' + (u.id||'');
+        } else {
+          status.innerHTML = '<span class="bad">❌ Подпись не прошла: ' + (d.detail||'') + '</span>';
+        }
+      })
+      .catch(e => { status.innerHTML = '<span class="bad">❌ Ошибка запроса: ' + e + '</span>'; });
   } else {
-    status.textContent = '⚠️ Открыто вне Telegram (обычный браузер). Для проверки это нормально.';
+    status.textContent = '⚠️ Открыто вне Telegram (браузер). Для проверки это нормально.';
   }
 </script>
 </body>
 </html>"""
 
 print("APP IMPORT OK; PORT =", os.getenv("PORT"))
+
+class AuthIn(BaseModel):
+    initData: str
+
+def _check_init_data(init_data: str, bot_token: str):
+    data = dict(parse_qsl(init_data, keep_blank_values=True))
+    received = data.pop("hash", None)
+    if not received:
+        return None, "no hash"
+    check_string = "\n".join(f"{k}={v}" for k, v in sorted(data.items()))
+    secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
+    computed = hmac.new(secret, check_string.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(computed, received):
+        return None, "bad signature"
+    if time.time() - int(data.get("auth_date", "0")) > 86400:
+        return None, "expired"
+    return json.loads(data.get("user", "null")), None
+
+@app.post("/api/auth")
+def api_auth(payload: AuthIn):
+    token = os.getenv("BOT_TOKEN")
+    if not token:
+        return {"ok": False, "detail": "BOT_TOKEN not set"}
+    user, err = _check_init_data(payload.initData, token)
+    if err:
+        return {"ok": False, "detail": err}
+    return {"ok": True, "user": user}
 
 @app.get("/", response_class=HTMLResponse)
 def index():
@@ -71,11 +101,9 @@ def health():
 
 @app.get("/health/env")
 def health_env():
-    return {
-        "database_url_set": bool(os.getenv("DATABASE_URL")),
-        "bot_token_set": bool(os.getenv("BOT_TOKEN")),
-        "port": os.getenv("PORT"),
-    }
+    return {"database_url_set": bool(os.getenv("DATABASE_URL")),
+            "bot_token_set": bool(os.getenv("BOT_TOKEN")),
+            "port": os.getenv("PORT")}
 
 @app.get("/health/db")
 async def health_db():
