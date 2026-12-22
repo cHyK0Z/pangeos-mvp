@@ -1,5 +1,6 @@
 import os, json, time, hmac, hashlib, asyncio, urllib.request, urllib.error
 from urllib.parse import parse_qsl
+from decimal import Decimal
 import asyncpg
 from dotenv import load_dotenv
 from fastapi import FastAPI
@@ -9,8 +10,9 @@ from pydantic import BaseModel
 
 load_dotenv()
 app = FastAPI(title="TG MiniApp Backend")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True,
-                   allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware,
+                   allow_origins=["https://pangeos-mvp.onrender.com"],
+                   allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 AUTH_MAX_AGE_SECONDS = 600
 
@@ -45,7 +47,7 @@ PAGE = """<!doctype html>
     <p>Регистрация: введите email для получения кода</p>
     <input id="email" type="email" placeholder="you@example.com">
     <button id="send">Получить код</button>
-    <input id="code" placeholder="6-значный код" style="display:none">
+    <input id="code" placeholder="код из письма" style="display:none">
     <button id="verify" style="display:none">Подтвердить и создать аккаунт</button>
     <p id="regmsg"></p>
   </div>
@@ -93,4 +95,162 @@ PAGE = """<!doctype html>
       else regmsg.innerHTML='<span class="bad">❌ '+(r.detail||'')+'</span>';
     };
   } else {
-    status.textContent='⚠️ Открыто вне Telegram (браузер).
+    status.textContent='⚠️ Открыто вне Telegram (браузер). Для проверки это нормально.';
+  }
+</script>
+</body>
+</html>"""
+
+print("APP IMPORT OK; PORT =", os.getenv("PORT"))
+
+class AuthIn(BaseModel):
+    initData: str
+class RegSend(BaseModel):
+    initData: str
+    email: str
+class RegVerify(BaseModel):
+    initData: str
+    email: str
+    code: str
+
+def _check_init_data(init_data: str, bot_token: str):
+    data = dict(parse_qsl(init_data, keep_blank_values=True))
+    received = data.pop("hash", None)
+    if not received:
+        return None, "no hash"
+    check_string = "\n".join(f"{k}={v}" for k, v in sorted(data.items()))
+    secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
+    computed = hmac.new(secret, check_string.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(computed, received):
+        return None, "bad signature"
+    try:
+        auth_date = int(data.get("auth_date", "0"))
+    except ValueError:
+        return None, "bad auth_date"
+    age = time.time() - auth_date
+    if age < -60:
+        return None, "auth_date in future"
+    if age > AUTH_MAX_AGE_SECONDS:
+        return None, "expired: %d sec (max %d)" % (int(age), AUTH_MAX_AGE_SECONDS)
+    return json.loads(data.get("user", "null")), None
+
+def _get_user_or_err(init_data):
+    token = os.getenv("BOT_TOKEN")
+    if not token:
+        return None, "BOT_TOKEN not set"
+    return _check_init_data(init_data, token)
+
+def _supabase_post(path, payload):
+    base = (os.getenv("SUPABASE_URL") or "").rstrip("/")
+    key = os.getenv("SUPABASE_ANON_KEY") or ""
+    req = urllib.request.Request(base + path, data=json.dumps(payload).encode(),
+        headers={"apikey": key, "Authorization": "Bearer " + key,
+                 "Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, json.loads(r.read().decode() or "{}")
+    except urllib.error.HTTPError as e:
+        try: body = json.loads(e.read().decode())
+        except Exception: body = {}
+        return e.code, body
+    except Exception as e:
+        return 0, {"error": str(e)}
+
+def _dsn():
+    url = os.getenv("DATABASE_URL") or ""
+    return url.replace("postgresql+asyncpg://", "postgresql://")
+
+@app.post("/api/auth")
+def api_auth(payload: AuthIn):
+    user, err = _get_user_or_err(payload.initData)
+    if err: return {"ok": False, "detail": err}
+    return {"ok": True, "user": user}
+
+@app.post("/api/me")
+async def api_me(payload: AuthIn):
+    user, err = _get_user_or_err(payload.initData)
+    if err: return {"ok": False, "detail": err}
+    tg_id = (user or {}).get("id")
+    try:
+        conn = await asyncpg.connect(dsn=_dsn(), ssl="require", statement_cache_size=0)
+        try:
+            row = await conn.fetchrow(
+                "select balance, ens_balance, registration_complete, nickname "
+                "from users where telegram_id=$1", tg_id)
+        finally:
+            await conn.close()
+    except Exception as e:
+        return {"ok": False, "detail": str(e)}
+    if row is None: return {"ok": True, "registered": False}
+    return {"ok": True, "registered": True, "balance": float(row["balance"]),
+            "ens_balance": float(row["ens_balance"]),
+            "registration_complete": row["registration_complete"], "nickname": row["nickname"]}
+
+@app.post("/api/register/send")
+async def register_send(payload: RegSend):
+    user, err = _get_user_or_err(payload.initData)
+    if err: return {"ok": False, "detail": err}
+    email = payload.email.strip().lower()
+    if "@" not in email or "." not in email.split("@")[-1]:
+        return {"ok": False, "detail": "bad email"}
+    status, body = await asyncio.to_thread(_supabase_post, "/auth/v1/otp",
+                                           {"email": email, "create_user": True})
+    if status not in (200, 201):
+        return {"ok": False, "detail": body.get("msg") or body.get("error") or str(status)}
+    return {"ok": True}
+
+@app.post("/api/register/verify")
+async def register_verify(payload: RegVerify):
+    user, err = _get_user_or_err(payload.initData)
+    if err: return {"ok": False, "detail": err}
+    tg_id = (user or {}).get("id")
+    first_name = (user or {}).get("first_name") or ""
+    email = payload.email.strip().lower()
+    code = payload.code.strip()
+    status, body = 0, {}
+    for vtype in ("signup", "email", "magiclink"):
+        status, body = await asyncio.to_thread(_supabase_post, "/auth/v1/verify",
+                                               {"type": vtype, "email": email, "token": code})
+        if status == 200:
+            break
+    if status != 200:
+        return {"ok": False, "detail": body.get("msg") or body.get("error") or "code invalid"}
+    try:
+        conn = await asyncpg.connect(dsn=_dsn(), ssl="require", statement_cache_size=0)
+        try:
+            async with conn.transaction():
+                row = await conn.fetchrow(
+                    "select id, balance, ens_balance from users where telegram_id=$1", tg_id)
+                if row is None:
+                    taken = await conn.fetchrow("select id from users where email=$1", email)
+                    if taken is not None:
+                        return {"ok": False, "detail": "email already registered"}
+                    row = await conn.fetchrow(
+                        "insert into users (telegram_id, email, email_verified, nickname, "
+                        "balance, ens_balance, registration_complete) "
+                        "values ($1,$2,true,$3,7000,0,true) "
+                        "returning id, balance, ens_balance", tg_id, email, first_name)
+                    await conn.execute(
+                        "insert into events (user_id, event_type, entity_id, amount, "
+                        "metadata, idempotency_key) "
+                        "values ($1,'registration',null,$2,$3::jsonb,$4)",
+                        row["id"], Decimal("7000"), json.dumps({"email": email}),
+                        "registration:%s" % tg_id)
+            return {"ok": True, "registered": True, "balance": float(row["balance"]),
+                    "ens_balance": float(row["ens_balance"])}
+        finally:
+            await conn.close()
+    except asyncpg.UniqueViolationError as e:
+        if getattr(e, "constraint_name", "") == "users_email_unique":
+            return {"ok": False, "detail": "email already registered"}
+        return {"ok": True, "registered": True, "balance": 7000.0, "ens_balance": 0.0}
+    except Exception as e:
+        return {"ok": False, "detail": str(e)}
+
+@app.get("/", response_class=HTMLResponse)
+def index():
+    return PAGE
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
