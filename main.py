@@ -6,20 +6,17 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse, JSONResponse
-from supabase import create_client, Client
+import httpx
 from dotenv import load_dotenv
 
 # Загрузка переменных окружения
 load_dotenv()
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+SUPABASE_ANON_KEY = os.getenv("SUPABASE_KEY")
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 
 app = FastAPI()
-
-# Подключение к Supabase
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 # Подключение папки static для раздачи графики
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -274,17 +271,27 @@ async def root(request: Request):
 
 @app.post("/api/send-code")
 async def send_code(request: Request):
-    """Отправка кода подтверждения на email."""
+    """Отправка кода подтверждения на email через Supabase Auth API."""
     try:
         body = await request.json()
         email = body.get("email")
         if not email:
             return JSONResponse(status_code=400, content={"detail": "Email required"})
             
-        # Используем Supabase Auth для отправки OTP
-        res = supabase.auth.sign_in_with_otp({"email": email})
-        if res.error:
-            return JSONResponse(status_code=400, content={"detail": str(res.error)})
+        # Прямой HTTP-запрос к Supabase Auth API
+        async with httpx.AsyncClient() as client:
+            res = await client.post(
+                f"{SUPABASE_URL}/auth/v1/otp",
+                json={"email": email, "create_user": True},
+                headers={
+                    "apikey": SUPABASE_ANON_KEY,
+                    "Authorization": f"Bearer {SUPABASE_ANON_KEY}",
+                    "Content-Type": "application/json"
+                }
+            )
+            
+        if res.status_code != 200:
+            return JSONResponse(status_code=400, content={"detail": res.json().get("msg", "Ошибка отправки")})
             
         return {"status": "sent"}
     except Exception as e:
@@ -293,7 +300,7 @@ async def send_code(request: Request):
 
 @app.post("/api/verify-code")
 async def verify_code(request: Request):
-    """Проверка кода и выдача токена."""
+    """Проверка кода и выдача токена через Supabase Auth API."""
     try:
         body = await request.json()
         email = body.get("email")
@@ -302,14 +309,23 @@ async def verify_code(request: Request):
         if not email or not token:
             return JSONResponse(status_code=400, content={"detail": "Email and code required"})
             
-        # Верификация через Supabase
-        res = supabase.auth.verify_otp({"email": email, "token": token, "type": "email"})
-        if res.error:
-            return JSONResponse(status_code=401, content={"detail": "Invalid code"})
+        # Прямой HTTP-запрос к Supabase Auth API
+        async with httpx.AsyncClient() as client:
+            res = await client.post(
+                f"{SUPABASE_URL}/auth/v1/verify",
+                json={"email": email, "token": token, "type": "email"},
+                headers={
+                    "apikey": SUPABASE_ANON_KEY,
+                    "Authorization": f"Bearer {SUPABASE_ANON_KEY}",
+                    "Content-Type": "application/json"
+                }
+            )
             
-        # Здесь можно добавить логику создания пользователя в таблице users, если его нет
-        # Для MVP возвращаем токен сессии
-        return {"token": res.session.access_token, "user_id": res.user.id}
+        if res.status_code != 200:
+            return JSONResponse(status_code=401, content={"detail": res.json().get("msg", "Неверный код")})
+            
+        data = res.json()
+        return {"token": data.get("access_token"), "user_id": data.get("user", {}).get("id")}
         
     except Exception as e:
         return JSONResponse(status_code=500, content={"detail": str(e)})
