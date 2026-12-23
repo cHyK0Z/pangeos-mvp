@@ -156,18 +156,25 @@ async def register_verify(request: Request):
         "Content-Type": "application/json",
     }
     
-    verified = False
+    # ЖЁСТКАЯ ПРОВЕРКА КОДА
+    # Перебираем типы, но требуем наличия access_token в ответе
+    verified_data = None
     for vtype in ["signup", "email", "magiclink"]:
         payload = {"type": vtype, "email": email, "token": code}
         async with httpx.AsyncClient() as client:
             resp = await client.post(url, json=payload, headers=headers)
+        
+        # Проверяем не только статус 200, но и наличие токена
         if resp.status_code == 200:
-            verified = True
-            break
+            data = resp.json()
+            if data.get("access_token"):
+                verified_data = data
+                break
     
-    if not verified:
+    if not verified_data:
         return {"ok": False, "detail": "invalid code"}
 
+    # Создание аккаунта и начисление 7000
     try:
         conn = await asyncpg.connect(dsn=DATABASE_URL, ssl="require", statement_cache_size=0)
         async with conn.transaction():
@@ -192,7 +199,12 @@ async def register_verify(request: Request):
                 )
                 result = {"ok": True, "balance": float(row["balance"]), "ens_balance": float(row["ens_balance"])}
             else:
-                result = {"ok": True, "balance": 7000.0, "ens_balance": 0.0}
+                # Если пользователь уже существует, просто возвращаем его данные
+                # Но НЕ создаём новую запись в events и не начисляем 7000 повторно
+                row = await conn.fetchrow(
+                    "SELECT balance, ens_balance FROM users WHERE telegram_id=$1", tg_id
+                )
+                result = {"ok": True, "balance": float(row["balance"]), "ens_balance": float(row["ens_balance"])}
         await conn.close()
         return result
     except asyncpg.UniqueViolationError as e:
@@ -210,14 +222,12 @@ async def root():
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <!-- viewport-fit=cover важно для iPhone -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>PanGeos</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         
-        /* Используем dvh для корректной высоты на мобильных */
         body { 
             background: #000; color: #fff; font-family: system-ui, sans-serif; 
             overflow: hidden; height: 100dvh; width: 100vw; position: relative;
@@ -232,19 +242,19 @@ async def root():
         /* Splash */
         #splash video { width: 100%; height: 100%; object-fit: cover; }
         
-        /* Promo Slides */
+        /* Promo Slides - ИСПРАВЛЕНИЕ ОБРЕЗКИ */
         .slide { 
             width: 100%; height: 100%; position: relative; 
-            background-size: cover; /* Заполняет весь экран */
+            background-size: contain; /* Картинка видна целиком, без обрезки */
             background-position: center; 
             background-repeat: no-repeat;
+            background-color: #000; /* Чёрный фон для полос сверху/снизу */
         }
         
-        /* Зона тапа: НЕВИДИМАЯ, без рамок */
+        /* Зона тапа: НЕВИДИМАЯ */
         .tap-zone { 
             position: absolute; bottom: 5%; right: 5%; 
             width: 20%; height: 15%; z-index: 20; cursor: pointer;
-            /* Никаких border и background */
         }
         
         /* Reg Form */
@@ -276,7 +286,7 @@ async def root():
         <video autoplay muted playsinline><source src="/static/splash_logo.webm" type="video/webm"></video>
     </div>
 
-    <!-- 2. Promos (Без системных бейджей, только твои картинки) -->
+    <!-- 2. Promos -->
     <div id="promos" class="screen">
         <div class="slide fade-in" style="background-image: url('/static/promo_01.webp');"><div class="tap-zone" onclick="nextSlide()"></div></div>
         <div class="slide fade-in" style="background-image: url('/static/promo_02.webp'); display:none;"><div class="tap-zone" onclick="nextSlide()"></div></div>
@@ -351,7 +361,10 @@ async def root():
             try {
                 const r = await fetch('/api/register/verify', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({initData:tg.initData, email:em, code:cd}) });
                 const d = await r.json();
-                if (r.ok) { alert('Успех! Баланс: '+d.balance); tg.close(); }
+                if (r.ok && d.balance !== undefined) { 
+                    alert('Успех! Баланс: '+d.balance); 
+                    tg.close(); 
+                }
                 else err.textContent = d.detail || 'Неверный код';
             } catch(e) { err.textContent = 'Сеть'; }
         }
