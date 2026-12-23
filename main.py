@@ -210,26 +210,59 @@ async def root():
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- viewport-fit=cover важно для iPhone -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>PanGeos</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { background: #000; color: #fff; font-family: system-ui, sans-serif; overflow: hidden; height: 100vh; width: 100vw; }
-        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; align-items: center; justify-content: center; }
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        /* Используем dvh для корректной высоты на мобильных */
+        body { 
+            background: #000; color: #fff; font-family: system-ui, sans-serif; 
+            overflow: hidden; height: 100dvh; width: 100vw; position: relative;
+        }
+        
+        .screen { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            display: none; align-items: center; justify-content: center;
+        }
         .screen.active { display: flex; }
         
+        /* Splash */
         #splash video { width: 100%; height: 100%; object-fit: cover; }
         
-        .slide { width: 100%; height: 100%; position: relative; background-size: cover; background-position: center; background-repeat: no-repeat; }
-        .badge { position: absolute; bottom: 40px; left: 30px; font-size: 28px; font-weight: 800; color: #00FF66; text-shadow: 0 2px 10px rgba(0,255,102,0.4); z-index: 10; pointer-events: none; }
+        /* Promo Slides */
+        .slide { 
+            width: 100%; height: 100%; position: relative; 
+            background-size: cover; /* Заполняет весь экран */
+            background-position: center; 
+            background-repeat: no-repeat;
+        }
         
-        /* Зона тапа с отладочной рамкой */
-        .tap-zone { position: absolute; bottom: 20px; right: 20px; width: 80px; height: 80px; z-index: 20; cursor: pointer; border: 2px dashed rgba(255,255,255,0.3); border-radius: 50%; }
+        /* Зона тапа: НЕВИДИМАЯ, без рамок */
+        .tap-zone { 
+            position: absolute; bottom: 5%; right: 5%; 
+            width: 20%; height: 15%; z-index: 20; cursor: pointer;
+            /* Никаких border и background */
+        }
         
-        #reg-form { width: 90%; max-width: 360px; padding: 24px; background: rgba(20,20,20,0.95); border-radius: 16px; border: 1px solid #333; text-align: center; }
-        input { width: 100%; padding: 12px; margin-bottom: 12px; background: #1a1a1a; border: 1px solid #444; border-radius: 8px; color: #fff; font-size: 16px; outline: none; }
-        button { width: 100%; padding: 12px; background: #00FF66; color: #000; border: none; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer; }
+        /* Reg Form */
+        #reg-form { 
+            width: 90%; max-width: 360px; padding: 24px; 
+            background: rgba(20,20,20,0.95); border-radius: 16px; 
+            border: 1px solid #333; text-align: center;
+            z-index: 30;
+        }
+        input { 
+            width: 100%; padding: 12px; margin-bottom: 12px; 
+            background: #1a1a1a; border: 1px solid #444; border-radius: 8px; 
+            color: #fff; font-size: 16px; outline: none;
+        }
+        button { 
+            width: 100%; padding: 12px; background: #00FF66; color: #000; 
+            border: none; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer;
+        }
         button:disabled { background: #333; color: #666; }
         .err { color: #ff4444; font-size: 14px; margin-top: 8px; min-height: 20px; }
         
@@ -243,12 +276,12 @@ async def root():
         <video autoplay muted playsinline><source src="/static/splash_logo.webm" type="video/webm"></video>
     </div>
 
-    <!-- 2. Promos -->
+    <!-- 2. Promos (Без системных бейджей, только твои картинки) -->
     <div id="promos" class="screen">
-        <div class="slide fade-in" style="background-image: url('/static/promo_01.webp');"><div class="badge">+1500</div><div class="tap-zone" onclick="nextSlide()"></div></div>
-        <div class="slide fade-in" style="background-image: url('/static/promo_02.webp'); display:none;"><div class="badge">+1500</div><div class="tap-zone" onclick="nextSlide()"></div></div>
-        <div class="slide fade-in" style="background-image: url('/static/promo_03.webp'); display:none;"><div class="badge">+1500</div><div class="tap-zone" onclick="nextSlide()"></div></div>
-        <div class="slide fade-in" style="background-image: url('/static/promo_04.webp'); display:none;"><div class="badge">+1500</div><div class="tap-zone" onclick="showReg()"></div></div>
+        <div class="slide fade-in" style="background-image: url('/static/promo_01.webp');"><div class="tap-zone" onclick="nextSlide()"></div></div>
+        <div class="slide fade-in" style="background-image: url('/static/promo_02.webp'); display:none;"><div class="tap-zone" onclick="nextSlide()"></div></div>
+        <div class="slide fade-in" style="background-image: url('/static/promo_03.webp'); display:none;"><div class="tap-zone" onclick="nextSlide()"></div></div>
+        <div class="slide fade-in" style="background-image: url('/static/promo_04.webp'); display:none;"><div class="tap-zone" onclick="showReg()"></div></div>
     </div>
 
     <!-- 3. Registration -->
