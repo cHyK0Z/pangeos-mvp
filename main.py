@@ -236,20 +236,20 @@ async def root():
         /* Splash */
         #splash video { width: 100%; height: 100%; object-fit: cover; }
         
-        /* Promo Slides - ПОЛНОЭКРАННЫЙ РЕЖИМ ДЛЯ TMA */
+        /* Promo Slides - ЧИСТЫЙ ПОЛНОЭКРАННЫЙ РЕЖИМ */
         .slide { 
             position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; 
             overflow: hidden; background: #000;
         }
         
-        /* Картинка растягивается на весь физический экран, обрезая края под шапку Telegram */
+        /* Картинка растягивается на весь физический экран */
         .slide-img {
             position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
             object-fit: cover; object-position: center;
             display: block;
         }
         
-        /* Зона тапа: фиксирована в правом нижнем углу ВИДИМОЙ области */
+        /* Зона тапа: фиксирована в правом нижнем углу */
         .tap-zone { 
             position: fixed; bottom: 5%; right: 5%; 
             width: 20vw; height: 15vh; z-index: 20; cursor: pointer;
@@ -305,6 +305,10 @@ async def root():
 
 <script>
     const tg = window.Telegram.WebApp; 
+    
+    // Настраиваем цвета интерфейса Telegram под черный фон игры
+    tg.setHeaderColor('#000000');
+    tg.setBackgroundColor('#000000');
     tg.expand();
 
     let cur = 0;
