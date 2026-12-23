@@ -156,15 +156,12 @@ async def register_verify(request: Request):
         "Content-Type": "application/json",
     }
     
-    # ЖЁСТКАЯ ПРОВЕРКА КОДА
-    # Перебираем типы, но требуем наличия access_token в ответе
     verified_data = None
     for vtype in ["signup", "email", "magiclink"]:
         payload = {"type": vtype, "email": email, "token": code}
         async with httpx.AsyncClient() as client:
             resp = await client.post(url, json=payload, headers=headers)
         
-        # Проверяем не только статус 200, но и наличие токена
         if resp.status_code == 200:
             data = resp.json()
             if data.get("access_token"):
@@ -174,7 +171,6 @@ async def register_verify(request: Request):
     if not verified_data:
         return {"ok": False, "detail": "invalid code"}
 
-    # Создание аккаунта и начисление 7000
     try:
         conn = await asyncpg.connect(dsn=DATABASE_URL, ssl="require", statement_cache_size=0)
         async with conn.transaction():
@@ -199,8 +195,6 @@ async def register_verify(request: Request):
                 )
                 result = {"ok": True, "balance": float(row["balance"]), "ens_balance": float(row["ens_balance"])}
             else:
-                # Если пользователь уже существует, просто возвращаем его данные
-                # Но НЕ создаём новую запись в events и не начисляем 7000 повторно
                 row = await conn.fetchrow(
                     "SELECT balance, ens_balance FROM users WHERE telegram_id=$1", tg_id
                 )
@@ -249,11 +243,19 @@ async def root():
             background-position: center; 
             background-repeat: no-repeat;
             background-color: #000; /* Чёрный фон для полос сверху/снизу */
+            
+            /* БЕЗОПАСНЫЕ ОТСТУПЫ ДЛЯ IOS/TELEGRAM */
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+            padding-left: env(safe-area-inset-left);
+            padding-right: env(safe-area-inset-right);
         }
         
-        /* Зона тапа: НЕВИДИМАЯ */
+        /* Зона тапа: НЕВИДИМАЯ, учитывает safe-area */
         .tap-zone { 
-            position: absolute; bottom: 5%; right: 5%; 
+            position: absolute; 
+            bottom: max(5%, env(safe-area-inset-bottom)); 
+            right: max(5%, env(safe-area-inset-right)); 
             width: 20%; height: 15%; z-index: 20; cursor: pointer;
         }
         
@@ -263,6 +265,9 @@ async def root():
             background: rgba(20,20,20,0.95); border-radius: 16px; 
             border: 1px solid #333; text-align: center;
             z-index: 30;
+            /* Отступы для формы регистрации тоже нужны */
+            margin-top: env(safe-area-inset-top);
+            margin-bottom: env(safe-area-inset-bottom);
         }
         input { 
             width: 100%; padding: 12px; margin-bottom: 12px; 
@@ -286,7 +291,7 @@ async def root():
         <video autoplay muted playsinline><source src="/static/splash_logo.webm" type="video/webm"></video>
     </div>
 
-    <!-- 2. Promos -->
+    <!-- 2. Promos (Без системных бейджей, только твои картинки) -->
     <div id="promos" class="screen">
         <div class="slide fade-in" style="background-image: url('/static/promo_01.webp');"><div class="tap-zone" onclick="nextSlide()"></div></div>
         <div class="slide fade-in" style="background-image: url('/static/promo_02.webp'); display:none;"><div class="tap-zone" onclick="nextSlide()"></div></div>
