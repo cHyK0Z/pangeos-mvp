@@ -1,256 +1,320 @@
-import os, json, time, hmac, hashlib, asyncio, urllib.request, urllib.error
-from urllib.parse import parse_qsl
-from decimal import Decimal
-import asyncpg
+import os
+import json
+import hmac
+import hashlib
+from datetime import datetime, timezone
+from fastapi import FastAPI, Request, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import HTMLResponse, JSONResponse
+from supabase import create_client, Client
 from dotenv import load_dotenv
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
 
+# Загрузка переменных окружения
 load_dotenv()
-app = FastAPI(title="TG MiniApp Backend")
-app.add_middleware(CORSMiddleware,
-                   allow_origins=["https://pangeos-mvp.onrender.com"],
-                   allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
-AUTH_MAX_AGE_SECONDS = 600
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 
-PAGE = """<!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PanGeos MVP</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-<style>
-  body{margin:0;font-family:system-ui,sans-serif;background:#0f1220;color:#e8ecff;
-       display:flex;min-height:100vh;align-items:center;justify-content:center}
-  .card{background:#171b2e;padding:24px;border-radius:16px;max-width:420px;width:90%;
-        box-shadow:0 8px 30px rgba(0,0,0,.4)}
-  h1{margin:0 0 8px;font-size:22px}
-  p{margin:6px 0;color:#aab3d6}
-  .ok{color:#7CFC9A}.bad{color:#ff8080}
-  input{width:100%;box-sizing:border-box;margin:6px 0;padding:10px;border-radius:8px;
-        border:1px solid #2a2f4a;background:#0f1220;color:#e8ecff}
-  button{width:100%;margin:6px 0;padding:10px;border-radius:8px;border:0;
-         background:#4c6fff;color:#fff;font-weight:600}
-</style>
-</head>
-<body>
-<div class="card">
-  <h1>🌍 PanGeos — MVP</h1>
-  <p id="status">Загрузка…</p>
-  <p id="user"></p>
-  <p id="account"></p>
-  <div id="reg" style="display:none">
-    <p>Регистрация: введите email для получения кода</p>
-    <input id="email" type="email" placeholder="you@example.com">
-    <button id="send">Получить код</button>
-    <input id="code" placeholder="код из письма" style="display:none">
-    <button id="verify" style="display:none">Подтвердить и создать аккаунт</button>
-    <p id="regmsg"></p>
-  </div>
-</div>
-<script>
-  const tg = window.Telegram && window.Telegram.WebApp;
-  const status = document.getElementById('status');
-  const user = document.getElementById('user');
-  const account = document.getElementById('account');
-  const reg = document.getElementById('reg');
-  const emailInput = document.getElementById('email');
-  const codeInput = document.getElementById('code');
-  const sendBtn = document.getElementById('send');
-  const verifyBtn = document.getElementById('verify');
-  const regmsg = document.getElementById('regmsg');
-  const post = (url, body) => fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
-                                        body:JSON.stringify(body)}).then(r=>r.json());
-  if (tg && tg.initData) {
-    tg.ready(); tg.expand();
-    status.textContent = 'Проверяем подпись Telegram…';
-    post('/api/auth',{initData:tg.initData}).then(d=>{
-      if(!d.ok){ status.innerHTML='<span class="bad">❌ Подпись не прошла: '+(d.detail||'')+'</span>'; return; }
-      status.innerHTML='<span class="ok">✅ Подпись Telegram проверена сервером</span>';
-      const u=d.user||{}; user.textContent='Привет, '+(u.first_name||'')+'! id='+(u.id||'');
-      return post('/api/me',{initData:tg.initData});
-    }).then(m=>{
-      if(!m) return;
-      if(m.ok && m.registered){
-        account.innerHTML='<span class="ok">✅ Аккаунт: баланс '+m.balance+', ЕНС '+m.ens_balance+'</span>';
-      } else if(m.ok){ reg.style.display=''; }
-      else { account.innerHTML='<span class="bad">❌ '+(m.detail||'')+'</span>'; }
-    }).catch(e=>{ status.innerHTML='<span class="bad">❌ Ошибка запроса: '+e+'</span>'; });
-    sendBtn.onclick = async ()=>{
-      regmsg.textContent='Отправляем код…';
-      const r = await post('/api/register/send',{initData:tg.initData,email:emailInput.value});
-      if(r.ok){ codeInput.style.display=''; verifyBtn.style.display='';
-                regmsg.textContent='Код отправлен на почту. Введите его ниже.'; }
-      else regmsg.innerHTML='<span class="bad">❌ '+(r.detail||'')+'</span>';
-    };
-    verifyBtn.onclick = async ()=>{
-      regmsg.textContent='Проверяем код…';
-      const r = await post('/api/register/verify',{initData:tg.initData,email:emailInput.value,code:codeInput.value});
-      if(r.ok){ reg.style.display='none';
-                account.innerHTML='<span class="ok">🎉 Аккаунт создан! Баланс '+r.balance+', ЕНС '+r.ens_balance+'</span>'; }
-      else regmsg.innerHTML='<span class="bad">❌ '+(r.detail||'')+'</span>';
-    };
-  } else {
-    status.textContent='⚠️ Открыто вне Telegram (браузер). Для проверки это нормально.';
-  }
-</script>
-</body>
-</html>"""
+app = FastAPI()
 
-print("APP IMPORT OK; PORT =", os.getenv("PORT"))
+# Подключение к Supabase
+supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-class AuthIn(BaseModel):
-    initData: str
-class RegSend(BaseModel):
-    initData: str
-    email: str
-class RegVerify(BaseModel):
-    initData: str
-    email: str
-    code: str
+# Подключение папки static для раздачи графики
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
-def _check_init_data(init_data: str, bot_token: str):
-    data = dict(parse_qsl(init_data, keep_blank_values=True))
-    received = data.pop("hash", None)
-    if not received:
-        return None, "no hash"
-    check_string = "\n".join(f"{k}={v}" for k, v in sorted(data.items()))
-    secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
-    computed = hmac.new(secret, check_string.encode(), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(computed, received):
-        return None, "bad signature"
-    try:
-        auth_date = int(data.get("auth_date", "0"))
-    except ValueError:
-        return None, "bad auth_date"
-    age = time.time() - auth_date
-    if age < -60:
-        return None, "auth_date in future"
-    if age > AUTH_MAX_AGE_SECONDS:
-        return None, "expired: %d sec (max %d)" % (int(age), AUTH_MAX_AGE_SECONDS)
-    return json.loads(data.get("user", "null")), None
-
-def _get_user_or_err(init_data):
-    token = os.getenv("BOT_TOKEN")
-    if not token:
-        return None, "BOT_TOKEN not set"
-    return _check_init_data(init_data, token)
-
-def _supabase_post(path, payload):
-    base = (os.getenv("SUPABASE_URL") or "").rstrip("/")
-    key = os.getenv("SUPABASE_ANON_KEY") or ""
-    req = urllib.request.Request(base + path, data=json.dumps(payload).encode(),
-        headers={"apikey": key, "Authorization": "Bearer " + key,
-                 "Content-Type": "application/json"}, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return r.status, json.loads(r.read().decode() or "{}")
-    except urllib.error.HTTPError as e:
-        try: body = json.loads(e.read().decode())
-        except Exception: body = {}
-        return e.code, body
-    except Exception as e:
-        return 0, {"error": str(e)}
-
-def _dsn():
-    url = os.getenv("DATABASE_URL") or ""
-    return url.replace("postgresql+asyncpg://", "postgresql://")
-
-@app.post("/api/auth")
-def api_auth(payload: AuthIn):
-    user, err = _get_user_or_err(payload.initData)
-    if err: return {"ok": False, "detail": err}
-    return {"ok": True, "user": user}
-
-@app.post("/api/me")
-async def api_me(payload: AuthIn):
-    user, err = _get_user_or_err(payload.initData)
-    if err: return {"ok": False, "detail": err}
-    tg_id = (user or {}).get("id")
-    try:
-        conn = await asyncpg.connect(dsn=_dsn(), ssl="require", statement_cache_size=0)
-        try:
-            row = await conn.fetchrow(
-                "select balance, ens_balance, registration_complete, nickname "
-                "from users where telegram_id=$1", tg_id)
-        finally:
-            await conn.close()
-    except Exception as e:
-        return {"ok": False, "detail": str(e)}
-    if row is None: return {"ok": True, "registered": False}
-    return {"ok": True, "registered": True, "balance": float(row["balance"]),
-            "ens_balance": float(row["ens_balance"]),
-            "registration_complete": row["registration_complete"], "nickname": row["nickname"]}
-
-@app.post("/api/register/send")
-async def register_send(payload: RegSend):
-    user, err = _get_user_or_err(payload.initData)
-    if err: return {"ok": False, "detail": err}
-    email = payload.email.strip().lower()
-    if "@" not in email or "." not in email.split("@")[-1]:
-        return {"ok": False, "detail": "bad email"}
-    status, body = await asyncio.to_thread(_supabase_post, "/auth/v1/otp",
-                                           {"email": email, "create_user": True})
-    if status not in (200, 201):
-        return {"ok": False, "detail": body.get("msg") or body.get("error") or str(status)}
-    return {"ok": True}
-
-@app.post("/api/register/verify")
-async def register_verify(payload: RegVerify):
-    user, err = _get_user_or_err(payload.initData)
-    if err: return {"ok": False, "detail": err}
-    tg_id = (user or {}).get("id")
-    first_name = (user or {}).get("first_name") or ""
-    email = payload.email.strip().lower()
-    code = payload.code.strip()
-    status, body = 0, {}
-    for vtype in ("signup", "email", "magiclink"):
-        status, body = await asyncio.to_thread(_supabase_post, "/auth/v1/verify",
-                                               {"type": vtype, "email": email, "token": code})
-        if status == 200:
-            break
-    if status != 200:
-        return {"ok": False, "detail": body.get("msg") or body.get("error") or "code invalid"}
-    try:
-        conn = await asyncpg.connect(dsn=_dsn(), ssl="require", statement_cache_size=0)
-        try:
-            async with conn.transaction():
-                row = await conn.fetchrow(
-                    "select id, balance, ens_balance from users where telegram_id=$1", tg_id)
-                if row is None:
-                    taken = await conn.fetchrow("select id from users where email=$1", email)
-                    if taken is not None:
-                        return {"ok": False, "detail": "email already registered"}
-                    row = await conn.fetchrow(
-                        "insert into users (telegram_id, email, email_verified, nickname, "
-                        "balance, ens_balance, registration_complete) "
-                        "values ($1,$2,true,$3,7000,0,true) "
-                        "returning id, balance, ens_balance", tg_id, email, first_name)
-                    await conn.execute(
-                        "insert into events (user_id, event_type, entity_id, amount, "
-                        "metadata, idempotency_key) "
-                        "values ($1,'registration',null,$2,$3::jsonb,$4)",
-                        row["id"], Decimal("7000"), json.dumps({"email": email}),
-                        "registration:%s" % tg_id)
-            return {"ok": True, "registered": True, "balance": float(row["balance"]),
-                    "ens_balance": float(row["ens_balance"])}
-        finally:
-            await conn.close()
-    except asyncpg.UniqueViolationError as e:
-        if getattr(e, "constraint_name", "") == "users_email_unique":
-            return {"ok": False, "detail": "email already registered"}
-        return {"ok": True, "registered": True, "balance": 7000.0, "ens_balance": 0.0}
-    except Exception as e:
-        return {"ok": False, "detail": str(e)}
-
-@app.get("/", response_class=HTMLResponse)
-def index():
-    return PAGE
 
 @app.get("/health")
-def health():
-    return {"status": "ok"}
+async def health_check():
+    return {"status": "ok", "timestamp": datetime.now(timezone.utc).isoformat()}
+
+
+@app.get("/", response_class=HTMLResponse)
+async def root(request: Request):
+    """
+    Витрина онбординга + форма регистрации.
+    Логика переключения слайдов работает на чистом JS внутри HTML.
+    """
+    html_content = """
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PanGeos Onboarding</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden; height: 100vh; width: 100vw; position: relative;
+        }
+        
+        /* Общие стили для экранов */
+        .screen { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            display: none; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .screen.active { display: flex; }
+        
+        /* Splash Screen */
+        #splash-screen video { width: 100%; height: 100%; object-fit: cover; }
+        
+        /* Promo Screens */
+        .promo-slide { 
+            width: 100%; height: 100%; position: relative; 
+            background-size: cover; background-position: center; background-repeat: no-repeat;
+        }
+        
+        /* Бейдж +1500 (рисуется кодом поверх картинки) */
+        .reward-badge {
+            position: absolute; bottom: 40px; left: 30px;
+            font-size: 28px; font-weight: 800; color: #00FF66;
+            text-shadow: 0 2px 10px rgba(0,255,102,0.4);
+            z-index: 10; pointer-events: none;
+        }
+        
+        /* Зона тапа на стрелки (скрытая кнопка справа внизу) */
+        .tap-zone {
+            position: absolute; bottom: 20px; right: 20px;
+            width: 80px; height: 80px; z-index: 20; cursor: pointer;
+            /* Раскомментируй ниже для отладки: background: rgba(255,0,0,0.3); */
+        }
+        
+        /* Форма регистрации */
+        #reg-form { 
+            width: 90%; max-width: 400px; padding: 30px; 
+            background: rgba(20,20,20,0.95); border-radius: 16px; 
+            border: 1px solid #333; text-align: center;
+        }
+        #reg-form h2 { margin-bottom: 20px; font-size: 22px; }
+        #reg-form input { 
+            width: 100%; padding: 14px; margin-bottom: 15px; 
+            background: #1a1a1a; border: 1px solid #444; border-radius: 8px; 
+            color: #fff; font-size: 16px; outline: none;
+        }
+        #reg-form input:focus { border-color: #00FF66; }
+        #reg-form button { 
+            width: 100%; padding: 14px; background: #00FF66; color: #000; 
+            border: none; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer;
+        }
+        #reg-form button:disabled { background: #333; color: #666; cursor: not-allowed; }
+        .error-msg { color: #ff4444; font-size: 14px; margin-top: 10px; min-height: 20px; }
+        
+        /* Анимация появления */
+        .fade-in { animation: fadeIn 0.4s ease forwards; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <!-- 1. Splash Screen (Видео) -->
+    <div id="splash-screen" class="screen active">
+        <video autoplay muted playsinline>
+            <source src="/static/splash_logo.webm" type="video/webm">
+        </video>
+    </div>
+
+    <!-- 2. Promo Slides (4 штуки) -->
+    <div id="promo-container" class="screen">
+        <div class="promo-slide fade-in" style="background-image: url('/static/promo_01.webp');">
+            <div class="reward-badge">+1500</div>
+            <div class="tap-zone" onclick="nextSlide()"></div>
+        </div>
+        <div class="promo-slide fade-in" style="background-image: url('/static/promo_02.webp'); display:none;">
+            <div class="reward-badge">+1500</div>
+            <div class="tap-zone" onclick="nextSlide()"></div>
+        </div>
+        <div class="promo-slide fade-in" style="background-image: url('/static/promo_03.webp'); display:none;">
+            <div class="reward-badge">+1500</div>
+            <div class="tap-zone" onclick="nextSlide()"></div>
+        </div>
+        <div class="promo-slide fade-in" style="background-image: url('/static/promo_04.webp'); display:none;">
+            <div class="reward-badge">+1500</div>
+            <div class="tap-zone" onclick="showRegistration()"></div>
+        </div>
+    </div>
+
+    <!-- 3. Registration Form -->
+    <div id="reg-screen" class="screen">
+        <div id="reg-form" class="fade-in">
+            <h2>Добро пожаловать в PanGeos</h2>
+            <input type="email" id="email-input" placeholder="Ваш email" autocomplete="email">
+            <input type="text" id="code-input" placeholder="Код из письма" maxlength="6" style="display:none;">
+            <button id="action-btn" onclick="handleAction()">Получить код</button>
+            <div class="error-msg" id="error-msg"></div>
+        </div>
+    </div>
+
+<script>
+    const tg = window.Telegram.WebApp;
+    tg.expand();
+    
+    let currentSlide = 0;
+    const slides = document.querySelectorAll('.promo-slide');
+    const totalSlides = slides.length;
+    let touchStartX = 0;
+
+    // 1. Логика Splash Screen (4 секунды)
+    setTimeout(() => {
+        document.getElementById('splash-screen').classList.remove('active');
+        document.getElementById('promo-container').classList.add('active');
+    }, 4000);
+
+    // 2. Переключение слайдов
+    function nextSlide() {
+        if (currentSlide < totalSlides - 1) {
+            slides[currentSlide].style.display = 'none';
+            currentSlide++;
+            slides[currentSlide].style.display = 'block';
+            // Перезапуск анимации
+            slides[currentSlide].classList.remove('fade-in');
+            void slides[currentSlide].offsetWidth; 
+            slides[currentSlide].classList.add('fade-in');
+        }
+    }
+
+    function showRegistration() {
+        document.getElementById('promo-container').classList.remove('active');
+        document.getElementById('reg-screen').classList.add('active');
+    }
+
+    // 3. Свайп влево для переключения
+    document.addEventListener('touchstart', e => { touchStartX = e.changedTouches[0].screenX; });
+    document.addEventListener('touchend', e => {
+        const touchEndX = e.changedTouches[0].screenX;
+        if (touchStartX - touchEndX > 50) { // Свайп влево > 50px
+            if (document.getElementById('promo-container').classList.contains('active')) {
+                if (currentSlide < totalSlides - 1) nextSlide();
+                else showRegistration();
+            }
+        }
+    });
+
+    // 4. Логика регистрации (Email -> Код)
+    let step = 'email'; // 'email' или 'code'
+    
+    async function handleAction() {
+        const btn = document.getElementById('action-btn');
+        const err = document.getElementById('error-msg');
+        const emailInp = document.getElementById('email-input');
+        const codeInp = document.getElementById('code-input');
+        
+        err.textContent = '';
+        btn.disabled = true;
+
+        if (step === 'email') {
+            const email = emailInp.value.trim();
+            if (!email || !email.includes('@')) {
+                err.textContent = 'Введите корректный email';
+                btn.disabled = false;
+                return;
+            }
+            
+            try {
+                const res = await fetch('/api/send-code', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ email: email })
+                });
+                const data = await res.json();
+                
+                if (res.ok) {
+                    step = 'code';
+                    emailInp.style.display = 'none';
+                    codeInp.style.display = 'block';
+                    codeInp.focus();
+                    btn.textContent = 'Войти';
+                } else {
+                    err.textContent = data.detail || 'Ошибка отправки кода';
+                }
+            } catch (e) {
+                err.textContent = 'Ошибка сети';
+            }
+        } else {
+            // Шаг с кодом
+            const code = codeInp.value.trim();
+            const email = emailInp.value.trim();
+            
+            if (code.length < 4) {
+                err.textContent = 'Введите код';
+                btn.disabled = false;
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/verify-code', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ email: email, code: code })
+                });
+                const data = await res.json();
+                
+                if (res.ok) {
+                    // Успешная регистрация/вход
+                    tg.close(); // Или редирект на главную, если она есть
+                    // Для теста покажем алерт
+                    alert('Успех! Токен: ' + data.token?.substring(0,10) + '...');
+                } else {
+                    err.textContent = data.detail || 'Неверный код';
+                }
+            } catch (e) {
+                err.textContent = 'Ошибка проверки';
+            }
+        }
+        btn.disabled = false;
+    }
+</script>
+</body>
+</html>
+    """
+    return HTMLResponse(content=html_content)
+
+
+@app.post("/api/send-code")
+async def send_code(request: Request):
+    """Отправка кода подтверждения на email."""
+    try:
+        body = await request.json()
+        email = body.get("email")
+        if not email:
+            return JSONResponse(status_code=400, content={"detail": "Email required"})
+            
+        # Используем Supabase Auth для отправки OTP
+        res = supabase.auth.sign_in_with_otp({"email": email})
+        if res.error:
+            return JSONResponse(status_code=400, content={"detail": str(res.error)})
+            
+        return {"status": "sent"}
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"detail": str(e)})
+
+
+@app.post("/api/verify-code")
+async def verify_code(request: Request):
+    """Проверка кода и выдача токена."""
+    try:
+        body = await request.json()
+        email = body.get("email")
+        token = body.get("code")
+        
+        if not email or not token:
+            return JSONResponse(status_code=400, content={"detail": "Email and code required"})
+            
+        # Верификация через Supabase
+        res = supabase.auth.verify_otp({"email": email, "token": token, "type": "email"})
+        if res.error:
+            return JSONResponse(status_code=401, content={"detail": "Invalid code"})
+            
+        # Здесь можно добавить логику создания пользователя в таблице users, если его нет
+        # Для MVP возвращаем токен сессии
+        return {"token": res.session.access_token, "user_id": res.user.id}
+        
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"detail": str(e)})
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", 8000)))
