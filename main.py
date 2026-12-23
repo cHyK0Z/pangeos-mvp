@@ -216,7 +216,7 @@ async def root():
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>PanGeos</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
@@ -224,7 +224,8 @@ async def root():
         
         body { 
             background: #000; color: #fff; font-family: system-ui, sans-serif; 
-            overflow: hidden; height: 100dvh; width: 100vw; position: relative;
+            overflow: hidden; width: 100vw; position: relative;
+            /* Высота задаётся через JS для точного попадания в видимую область TMA */
         }
         
         .screen { 
@@ -236,26 +237,24 @@ async def root():
         /* Splash */
         #splash video { width: 100%; height: 100%; object-fit: cover; }
         
-        /* Promo Slides - ИСПРАВЛЕНИЕ ОБРЕЗКИ */
+        /* Promo Slides - ИСПРАВЛЕНИЕ ПОЗИЦИОНИРОВАНИЯ В TMA */
         .slide { 
             width: 100%; height: 100%; position: relative; 
-            background-size: contain; /* Картинка видна целиком, без обрезки */
-            background-position: center; 
-            background-repeat: no-repeat;
-            background-color: #000; /* Чёрный фон для полос сверху/снизу */
-            
-            /* БЕЗОПАСНЫЕ ОТСТУПЫ ДЛЯ IOS/TELEGRAM */
-            padding-top: env(safe-area-inset-top);
-            padding-bottom: env(safe-area-inset-bottom);
-            padding-left: env(safe-area-inset-left);
-            padding-right: env(safe-area-inset-right);
+            display: flex; align-items: center; justify-content: center;
+            background-color: #000;
         }
         
-        /* Зона тапа: НЕВИДИМАЯ, учитывает safe-area */
+        /* Картинка через img вместо background-image для стабильности в TMA */
+        .slide-img {
+            max-width: 100%; max-height: 100%; 
+            object-fit: contain; 
+            display: block;
+        }
+        
+        /* Зона тапа: НЕВИДИМАЯ, привязана к картинке */
         .tap-zone { 
             position: absolute; 
-            bottom: max(5%, env(safe-area-inset-bottom)); 
-            right: max(5%, env(safe-area-inset-right)); 
+            bottom: 5%; right: 5%; 
             width: 20%; height: 15%; z-index: 20; cursor: pointer;
         }
         
@@ -265,9 +264,6 @@ async def root():
             background: rgba(20,20,20,0.95); border-radius: 16px; 
             border: 1px solid #333; text-align: center;
             z-index: 30;
-            /* Отступы для формы регистрации тоже нужны */
-            margin-top: env(safe-area-inset-top);
-            margin-bottom: env(safe-area-inset-bottom);
         }
         input { 
             width: 100%; padding: 12px; margin-bottom: 12px; 
@@ -291,12 +287,12 @@ async def root():
         <video autoplay muted playsinline><source src="/static/splash_logo.webm" type="video/webm"></video>
     </div>
 
-    <!-- 2. Promos (Без системных бейджей, только твои картинки) -->
+    <!-- 2. Promos (Картинки через img для корректного отображения в TMA) -->
     <div id="promos" class="screen">
-        <div class="slide fade-in" style="background-image: url('/static/promo_01.webp');"><div class="tap-zone" onclick="nextSlide()"></div></div>
-        <div class="slide fade-in" style="background-image: url('/static/promo_02.webp'); display:none;"><div class="tap-zone" onclick="nextSlide()"></div></div>
-        <div class="slide fade-in" style="background-image: url('/static/promo_03.webp'); display:none;"><div class="tap-zone" onclick="nextSlide()"></div></div>
-        <div class="slide fade-in" style="background-image: url('/static/promo_04.webp'); display:none;"><div class="tap-zone" onclick="showReg()"></div></div>
+        <div class="slide fade-in"><img class="slide-img" src="/static/promo_01.webp"><div class="tap-zone" onclick="nextSlide()"></div></div>
+        <div class="slide fade-in" style="display:none;"><img class="slide-img" src="/static/promo_02.webp"><div class="tap-zone" onclick="nextSlide()"></div></div>
+        <div class="slide fade-in" style="display:none;"><img class="slide-img" src="/static/promo_03.webp"><div class="tap-zone" onclick="nextSlide()"></div></div>
+        <div class="slide fade-in" style="display:none;"><img class="slide-img" src="/static/promo_04.webp"><div class="tap-zone" onclick="showReg()"></div></div>
     </div>
 
     <!-- 3. Registration -->
@@ -311,7 +307,21 @@ async def root():
     </div>
 
 <script>
-    const tg = window.Telegram.WebApp; tg.expand();
+    const tg = window.Telegram.WebApp; 
+    
+    // Устанавливаем точную высоту viewport от Telegram API
+    function setViewportHeight() {
+        document.body.style.height = tg.viewportHeight + 'px';
+        document.querySelectorAll('.screen').forEach(s => s.style.height = tg.viewportHeight + 'px');
+    }
+    
+    tg.expand();
+    setViewportHeight();
+    
+    // Обновляем высоту при изменении размера окна (клавиатура, поворот)
+    tg.onEvent('viewportChanged', setViewportHeight);
+    window.addEventListener('resize', setViewportHeight);
+
     let cur = 0;
     const slides = document.querySelectorAll('.slide');
     
@@ -324,7 +334,7 @@ async def root():
         if (cur < slides.length - 1) {
             slides[cur].style.display = 'none';
             cur++;
-            slides[cur].style.display = 'block';
+            slides[cur].style.display = 'flex'; // Важно: flex для центрирования img
             slides[cur].classList.remove('fade-in'); void slides[cur].offsetWidth; slides[cur].classList.add('fade-in');
         }
     }
