@@ -216,7 +216,7 @@ async def root():
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>PanGeos</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
@@ -224,8 +224,7 @@ async def root():
         
         body { 
             background: #000; color: #fff; font-family: system-ui, sans-serif; 
-            overflow: hidden; width: 100vw; position: relative;
-            /* Высота задаётся через JS для точного попадания в видимую область TMA */
+            overflow: hidden; width: 100vw; height: 100vh; position: relative;
         }
         
         .screen { 
@@ -237,25 +236,23 @@ async def root():
         /* Splash */
         #splash video { width: 100%; height: 100%; object-fit: cover; }
         
-        /* Promo Slides - ИСПРАВЛЕНИЕ ПОЗИЦИОНИРОВАНИЯ В TMA */
+        /* Promo Slides - ПОЛНОЭКРАННЫЙ РЕЖИМ ДЛЯ TMA */
         .slide { 
-            width: 100%; height: 100%; position: relative; 
-            display: flex; align-items: center; justify-content: center;
-            background-color: #000;
+            position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; 
+            overflow: hidden; background: #000;
         }
         
-        /* Картинка через img вместо background-image для стабильности в TMA */
+        /* Картинка растягивается на весь физический экран, обрезая края под шапку Telegram */
         .slide-img {
-            max-width: 100%; max-height: 100%; 
-            object-fit: contain; 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            object-fit: cover; object-position: center;
             display: block;
         }
         
-        /* Зона тапа: НЕВИДИМАЯ, привязана к картинке */
+        /* Зона тапа: фиксирована в правом нижнем углу ВИДИМОЙ области */
         .tap-zone { 
-            position: absolute; 
-            bottom: 5%; right: 5%; 
-            width: 20%; height: 15%; z-index: 20; cursor: pointer;
+            position: fixed; bottom: 5%; right: 5%; 
+            width: 20vw; height: 15vh; z-index: 20; cursor: pointer;
         }
         
         /* Reg Form */
@@ -263,7 +260,7 @@ async def root():
             width: 90%; max-width: 360px; padding: 24px; 
             background: rgba(20,20,20,0.95); border-radius: 16px; 
             border: 1px solid #333; text-align: center;
-            z-index: 30;
+            z-index: 30; position: relative;
         }
         input { 
             width: 100%; padding: 12px; margin-bottom: 12px; 
@@ -287,7 +284,7 @@ async def root():
         <video autoplay muted playsinline><source src="/static/splash_logo.webm" type="video/webm"></video>
     </div>
 
-    <!-- 2. Promos (Картинки через img для корректного отображения в TMA) -->
+    <!-- 2. Promos (Полноэкранные слайды) -->
     <div id="promos" class="screen">
         <div class="slide fade-in"><img class="slide-img" src="/static/promo_01.webp"><div class="tap-zone" onclick="nextSlide()"></div></div>
         <div class="slide fade-in" style="display:none;"><img class="slide-img" src="/static/promo_02.webp"><div class="tap-zone" onclick="nextSlide()"></div></div>
@@ -308,19 +305,7 @@ async def root():
 
 <script>
     const tg = window.Telegram.WebApp; 
-    
-    // Устанавливаем точную высоту viewport от Telegram API
-    function setViewportHeight() {
-        document.body.style.height = tg.viewportHeight + 'px';
-        document.querySelectorAll('.screen').forEach(s => s.style.height = tg.viewportHeight + 'px');
-    }
-    
     tg.expand();
-    setViewportHeight();
-    
-    // Обновляем высоту при изменении размера окна (клавиатура, поворот)
-    tg.onEvent('viewportChanged', setViewportHeight);
-    window.addEventListener('resize', setViewportHeight);
 
     let cur = 0;
     const slides = document.querySelectorAll('.slide');
@@ -334,7 +319,7 @@ async def root():
         if (cur < slides.length - 1) {
             slides[cur].style.display = 'none';
             cur++;
-            slides[cur].style.display = 'flex'; // Важно: flex для центрирования img
+            slides[cur].style.display = 'block';
             slides[cur].classList.remove('fade-in'); void slides[cur].offsetWidth; slides[cur].classList.add('fade-in');
         }
     }
