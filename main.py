@@ -50,9 +50,6 @@ async def supabase_request(method: str, endpoint: str, json_data: dict = None, h
         
         return response.status_code, response.json()
 
-# Хранилище OTP в памяти (для MVP)
-otp_store = {}
-
 # --- API Endpoints ---
 
 @app.post("/api/register/send")
@@ -104,8 +101,11 @@ async def verify_otp(request: RegisterRequest):
                 "user_id": user_id
             }
         else:
-            raise HTTPException(status_code=400, detail="Неверный код или истек срок действия")
+            # Supabase возвращает 400 или 422 при неверном коде
+            raise HTTPException(status_code=400, detail="Неверный код. Попробуйте еще раз.")
             
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -117,6 +117,7 @@ HTML_TEMPLATE = """
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <!-- Важно: viewport-fit=cover разрешает контенту занимать всю область -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>PanGeos</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -126,6 +127,7 @@ HTML_TEMPLATE = """
             box-sizing: border-box;
             -webkit-tap-highlight-color: transparent;
             user-select: none; /* Запрет выделения текста */
+            -webkit-user-select: none;
         }
 
         :root {
@@ -138,28 +140,30 @@ HTML_TEMPLATE = """
             margin: 0;
             padding: 0;
             width: 100%;
-            height: var(--tg-viewport-height); /* Фиксируем высоту */
+            height: var(--tg-viewport-height);
             background-color: #000000;
             color: white;
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-            overflow: hidden; /* БЛОКИРУЕМ СКРОЛЛ ВСЕЙ СТРАНИЦЫ */
-            position: fixed; /* Фиксируем body */
+            overflow: hidden; /* БЛОКИРУЕМ СКРОЛЛ */
+            position: fixed; /* ФИКСИРУЕМ BODY */
             top: 0;
             left: 0;
+            touch-action: none; /* ОТКЛЮЧАЕМ ЖЕСТЫ БРАУЗЕРА */
         }
 
         /* Основной контейнер приложения */
         #app-container {
             width: 100%;
             height: 100%;
-            max-width: 600px; /* Ограничение ширины для десктопа */
-            margin: 0 auto; /* Центрирование на десктопе */
+            max-width: 600px;
+            margin: 0 auto;
             position: relative;
             padding-top: var(--tg-safe-area-top);
             padding-bottom: var(--tg-safe-area-bottom);
             display: flex;
             flex-direction: column;
             background: #000;
+            overflow: hidden; /* Доп. защита от скролла внутри контейнера */
         }
 
         /* Сплеш экран */
@@ -182,12 +186,13 @@ HTML_TEMPLATE = """
             object-fit: cover;
         }
 
-        /* Промо слайдер */
+        /* Промо слайдер (Контейнер для слайдов) */
         #promo-slider {
             display: none;
             width: 100%;
             height: 100%;
             position: relative;
+            overflow: hidden; /* Обрезаем выезжающие слайды */
         }
 
         .slide {
@@ -196,41 +201,54 @@ HTML_TEMPLATE = """
             left: 0;
             width: 100%;
             height: 100%;
-            opacity: 0;
-            transition: opacity 0.3s ease-in-out;
+            opacity: 1; /* Всегда видимы, управляем позицией */
+            transition: transform 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94); /* Плавная анимация сдвига */
             pointer-events: none;
             z-index: 1;
+            /* По умолчанию сдвинуты вправо */
+            transform: translateX(100%); 
         }
 
         .slide.active {
-            opacity: 1;
+            transform: translateX(0); /* Активный слайд по центру */
             pointer-events: auto;
             z-index: 2;
+        }
+
+        .slide.prev {
+            transform: translateX(-100%); /* Предыдущий слайд слева */
+            z-index: 1;
         }
 
         .slide img {
             width: 100%;
             height: 100%;
-            object-fit: cover; /* Картинка заполняет весь блок */
+            object-fit: cover;
             display: block;
         }
 
         /* Зоны навигации (невидимые кнопки) */
-        .nav-zone {
+        /* Правая зона: 20% ширины, нижняя половина экрана (где обычно стрелка) */
+        .nav-next {
             position: absolute;
-            top: 0;
-            height: 100%;
-            width: 30%; /* 30% экрана справа и слева */
+            right: 0;
+            bottom: 0;
+            width: 20%;
+            height: 50%;
             z-index: 10;
             cursor: pointer;
+            /* background: rgba(255,0,0,0.2); Для отладки можно раскомментировать */
         }
         
-        .nav-next {
-            right: 0;
-        }
-        
+        /* Левая зона: для возврата назад */
         .nav-prev {
+            position: absolute;
             left: 0;
+            bottom: 0;
+            width: 20%;
+            height: 50%;
+            z-index: 10;
+            cursor: pointer;
         }
 
         /* Финальный баннер */
@@ -242,10 +260,6 @@ HTML_TEMPLATE = """
             background: #000;
         }
         
-        /* Если у вас есть отдельная картинка для финального баннера, раскомментируйте img ниже */
-        /* #final-banner img { width: 100%; height: 100%; object-fit: cover; } */
-        
-        /* Заглушка для финального баннера (если нет картинки) */
         .final-banner-placeholder {
             width: 100%;
             height: 100%;
@@ -260,13 +274,12 @@ HTML_TEMPLATE = """
         /* Невидимая кнопка на финальном баннере */
         #start-btn-overlay {
             position: absolute;
-            bottom: 10%; /* Положение кнопки "Вступаю" */
+            bottom: 10%;
             left: 10%;
             width: 80%;
             height: 60px;
             z-index: 20;
             cursor: pointer;
-            /* background: rgba(255,0,0,0.3); Для отладки */
         }
 
         /* Форма регистрации */
@@ -280,6 +293,7 @@ HTML_TEMPLATE = """
             padding: 20px;
             background: #111;
             z-index: 30;
+            overflow-y: auto; /* Разрешаем скролл только внутри формы, если клавиатура закрывает поля */
         }
 
         input {
@@ -291,6 +305,7 @@ HTML_TEMPLATE = """
             background: #222;
             color: white;
             font-size: 16px;
+            outline: none;
         }
 
         button {
@@ -304,10 +319,12 @@ HTML_TEMPLATE = """
             font-size: 16px;
             font-weight: bold;
             cursor: pointer;
+            transition: background 0.2s;
         }
 
         button:disabled {
             background: #555;
+            cursor: not-allowed;
         }
 
         .error-msg {
@@ -315,6 +332,7 @@ HTML_TEMPLATE = """
             margin-top: 10px;
             font-size: 14px;
             text-align: center;
+            min-height: 20px;
         }
         
         /* Главный экран игры (заглушка) */
@@ -345,38 +363,34 @@ HTML_TEMPLATE = """
         <!-- Слайд 1 -->
         <div class="slide active" data-index="0">
             <img src="/static/promo_01.webp" alt="Promo 1">
-            <!-- Зоны навигации -->
-            <div class="nav-zone nav-prev" onclick="prevSlide()"></div>
-            <div class="nav-zone nav-next" onclick="nextSlide()"></div>
+            <div class="nav-prev" onclick="prevSlide()"></div>
+            <div class="nav-next" onclick="nextSlide()"></div>
         </div>
         <!-- Слайд 2 -->
         <div class="slide" data-index="1">
             <img src="/static/promo_02.webp" alt="Promo 2">
-            <div class="nav-zone nav-prev" onclick="prevSlide()"></div>
-            <div class="nav-zone nav-next" onclick="nextSlide()"></div>
+            <div class="nav-prev" onclick="prevSlide()"></div>
+            <div class="nav-next" onclick="nextSlide()"></div>
         </div>
         <!-- Слайд 3 -->
         <div class="slide" data-index="2">
             <img src="/static/promo_03.webp" alt="Promo 3">
-            <div class="nav-zone nav-prev" onclick="prevSlide()"></div>
-            <div class="nav-zone nav-next" onclick="nextSlide()"></div>
+            <div class="nav-prev" onclick="prevSlide()"></div>
+            <div class="nav-next" onclick="nextSlide()"></div>
         </div>
         <!-- Слайд 4 -->
         <div class="slide" data-index="3">
             <img src="/static/promo_04.webp" alt="Promo 4">
-            <div class="nav-zone nav-prev" onclick="prevSlide()"></div>
-            <div class="nav-zone nav-next" onclick="nextSlide()"></div>
+            <div class="nav-prev" onclick="prevSlide()"></div>
+            <div class="nav-next" onclick="nextSlide()"></div>
         </div>
     </div>
 
     <!-- Final Banner -->
     <div id="final-banner">
-        <!-- Если есть картинка финального баннера, используйте <img> вместо div ниже -->
         <div class="final-banner-placeholder">
             <h2>Добро пожаловать в PanGeos<br><small>reel|life • VisitHub • HN-Market</small></h2>
         </div>
-        
-        <!-- Невидимая кнопка "Вступаю" -->
         <div id="start-btn-overlay" onclick="showRegistration()"></div>
     </div>
 
@@ -388,8 +402,10 @@ HTML_TEMPLATE = """
         <button id="send-code-btn">Получить код</button>
         
         <div id="code-section" style="display:none; width:100%;">
-            <input type="text" id="code-input" placeholder="Код из письма (6 цифр)" maxlength="6">
+            <p style="color:#aaa; font-size:12px; text-align:center;">Введите код из письма</p>
+            <input type="text" id="code-input" placeholder="6 цифр" maxlength="6" inputmode="numeric">
             <button id="verify-code-btn">Зарегистрироваться</button>
+            <div id="attempts-info" style="color:#777; font-size:12px; text-align:center; margin-top:5px;"></div>
         </div>
         
         <div id="reg-error" class="error-msg"></div>
@@ -412,6 +428,15 @@ HTML_TEMPLATE = """
     tg.setHeaderColor('#000000'); 
     tg.setBackgroundColor('#000000'); 
     
+    // Принудительно устанавливаем высоту через JS для iOS
+    function setFullHeight() {
+        document.documentElement.style.height = tg.viewportStableHeight + 'px';
+        document.body.style.height = tg.viewportStableHeight + 'px';
+    }
+    
+    tg.onEvent('viewportChanged', setFullHeight);
+    setFullHeight();
+
     const user = tg.initDataUnsafe?.user;
     const telegramId = user?.id;
 
@@ -432,7 +457,7 @@ HTML_TEMPLATE = """
         promoSlider.style.display = 'block';
     }, 4000); 
 
-    // Функции навигации по клику (невидимые зоны)
+    // Функции навигации по клику
     function nextSlide() {
         if (currentSlide < totalSlides - 1) {
             changeSlide(currentSlide + 1);
@@ -447,10 +472,26 @@ HTML_TEMPLATE = """
         }
     }
 
-    function changeSlide(index) {
+    function changeSlide(newIndex) {
         const slides = document.querySelectorAll('.slide');
-        slides[currentSlide].classList.remove('active');
-        currentSlide = index;
+        
+        // Убираем классы со всех слайдов
+        slides.forEach(slide => {
+            slide.classList.remove('active', 'prev');
+            // Сбрасываем transform, чтобы сработала анимация
+            slide.style.transform = ''; 
+        });
+
+        // Настраиваем предыдущий слайд (чтобы он уехал влево или остался слева)
+        if (newIndex > currentSlide) {
+            // Движение вперед: старый слайд становится prev
+            slides[currentSlide].classList.add('prev');
+        } else {
+            // Движение назад: новый слайд был prev, теперь станет active
+            // А старый слайд просто исчезнет
+        }
+
+        currentSlide = newIndex;
         slides[currentSlide].classList.add('active');
     }
 
@@ -464,24 +505,34 @@ HTML_TEMPLATE = """
         regForm.style.display = 'flex';
     }
 
-    // Поддержка свайпов (как дополнительная опция)
+    // Поддержка свайпов (для плавности)
     let touchStartX = 0;
     let touchEndX = 0;
+    let touchStartY = 0;
+    let touchEndY = 0;
 
     promoSlider.addEventListener('touchstart', e => {
         touchStartX = e.changedTouches[0].screenX;
-    });
+        touchStartY = e.changedTouches[0].screenY;
+    }, {passive: false});
 
     promoSlider.addEventListener('touchend', e => {
         touchEndX = e.changedTouches[0].screenX;
+        touchEndY = e.changedTouches[0].screenY;
         handleSwipe();
-    });
+    }, {passive: false});
 
     function handleSwipe() {
-        if (touchEndX < touchStartX - 50) {
-            nextSlide(); // Свайп влево -> следующий слайд
-        } else if (touchEndX > touchStartX + 50) {
-            prevSlide(); // Свайп вправо -> предыдущий слайд
+        const diffX = touchStartX - touchEndX;
+        const diffY = touchStartY - touchEndY;
+
+        // Проверяем, что свайп горизонтальный, а не вертикальный
+        if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > 50) {
+            if (diffX > 0) {
+                nextSlide(); // Свайп влево
+            } else {
+                prevSlide(); // Свайп вправо
+            }
         }
     }
 
@@ -493,8 +544,11 @@ HTML_TEMPLATE = """
     const codeInput = document.getElementById('code-input');
     const verifyCodeBtn = document.getElementById('verify-code-btn');
     const regError = document.getElementById('reg-error');
+    const attemptsInfo = document.getElementById('attempts-info');
 
     let userEmail = '';
+    let attemptCount = 0;
+    const maxAttempts = 5; // Даем 5 попыток
 
     sendCodeBtn.addEventListener('click', async () => {
         const email = emailInput.value.trim();
@@ -522,6 +576,7 @@ HTML_TEMPLATE = """
                 sendCodeBtn.style.display = 'none';
                 regError.textContent = "Код отправлен на почту";
                 regError.style.color = "#4CAF50";
+                updateAttemptsInfo();
             } else {
                 regError.textContent = data.detail || "Ошибка отправки";
                 sendCodeBtn.disabled = false;
@@ -533,6 +588,10 @@ HTML_TEMPLATE = """
             sendCodeBtn.textContent = "Получить код";
         }
     });
+
+    function updateAttemptsInfo() {
+        attemptsInfo.textContent = `Попытка ${attemptCount + 1} из ${maxAttempts}`;
+    }
 
     verifyCodeBtn.addEventListener('click', async () => {
         const code = codeInput.value.trim();
@@ -559,15 +618,26 @@ HTML_TEMPLATE = """
             const data = await response.json();
             
             if (response.ok && data.access_token) {
+                // Успех
                 localStorage.setItem('tg_token', data.access_token);
-                
                 regForm.style.display = 'none';
                 gameMain.style.display = 'block';
                 document.getElementById('balance-display').textContent = "7000 монет";
             } else {
-                regError.textContent = data.detail || "Неверный код";
-                verifyCodeBtn.disabled = false;
-                verifyCodeBtn.textContent = "Зарегистрироваться";
+                // Ошибка
+                attemptCount++;
+                if (attemptCount >= maxAttempts) {
+                    regError.textContent = "Слишком много ошибок. Попробуйте получить новый код.";
+                    verifyCodeBtn.disabled = true;
+                    codeInput.disabled = true;
+                } else {
+                    regError.textContent = data.detail || "Неверный код";
+                    codeInput.value = ''; // Очищаем поле для нового ввода
+                    codeInput.focus();
+                    updateAttemptsInfo();
+                    verifyCodeBtn.disabled = false;
+                    verifyCodeBtn.textContent = "Зарегистрироваться";
+                }
             }
         } catch (e) {
             regError.textContent = "Ошибка сети";
