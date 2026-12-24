@@ -49,7 +49,7 @@ HTML_TEMPLATE = """
     <title>PanGeos</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
-        /* Сброс стилей */
+        /* Базовые настройки */
         * {
             box-sizing: border-box;
             margin: 0;
@@ -64,96 +64,251 @@ HTML_TEMPLATE = """
             background-color: #000000;
             color: white;
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-            overflow: hidden; /* Блокируем скролл */
-            position: fixed; /* Фиксируем позицию */
+            overflow: hidden; /* Блокировка скролла */
+            position: fixed; /* Фиксация позиции */
             top: 0;
             left: 0;
+            touch-action: none; /* ОТКЛЮЧЕНИЕ СИСТЕМНЫХ ЖЕСТОВ (СКРОЛЛА) */
         }
 
-        /* Основной контейнер приложения */
+        /* Контейнер приложения */
         #app-container {
             width: 100%;
             height: 100%;
             position: relative;
             background: #000;
-            /* Убрали padding-top, так как дизайн уже учтен */
         }
 
-        /* Сплеш экран */
-        #splash-screen {
+        /* Экраны */
+        .screen {
             position: absolute;
             top: 0;
             left: 0;
             width: 100%;
             height: 100%;
-            z-index: 100;
-            background: #000;
-            display: flex;
-            justify-content: center;
+            display: none; /* Скрыты по умолчанию */
+            flex-direction: column;
             align-items: center;
+            justify-content: center;
         }
 
-        #splash-video {
+        .screen.active {
+            display: flex;
+        }
+
+        /* Сплеш */
+        #splash-screen { z-index: 100; background: #000; }
+        video { width: 100%; height: 100%; object-fit: cover; }
+
+        /* Промо слайдер */
+        #promo-slider { z-index: 90; }
+        .slide {
+            position: absolute;
+            top: 0;
+            left: 0;
             width: 100%;
             height: 100%;
-            object-fit: cover;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+            pointer-events: none;
         }
-        
-        /* Заглушка для остального контента */
-        .content-placeholder {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100%;
-            color: #555;
+        .slide.active { opacity: 1; pointer-events: auto; }
+        .slide img { width: 100%; height: 100%; object-fit: cover; }
+
+        /* Баннер */
+        #final-banner { z-index: 80; background: linear-gradient(45deg, #111, #333); }
+        .tap-zone {
+            position: absolute;
+            bottom: 10%;
+            left: 10%;
+            width: 80%;
+            height: 60px;
+            /* background: rgba(255,255,255,0.1); Для отладки */
         }
 
+        /* Форма регистрации */
+        #reg-form { z-index: 70; background: #111; padding: 20px; }
+        input {
+            width: 100%;
+            padding: 15px;
+            margin: 10px 0;
+            background: #222;
+            border: 1px solid #444;
+            color: white;
+            border-radius: 8px;
+            font-size: 16px;
+        }
+        button {
+            width: 100%;
+            padding: 15px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        button:disabled { background: #555; }
+        .error-msg { color: #ff5555; margin-top: 10px; text-align: center; }
+
+        /* Игра */
+        #game-screen { z-index: 60; background: #1a1a1a; }
     </style>
 </head>
 <body>
 
 <div id="app-container">
-    <!-- Splash Screen -->
-    <div id="splash-screen">
+    <!-- 1. Сплеш -->
+    <div id="splash-screen" class="screen active">
         <video id="splash-video" autoplay muted playsinline>
             <source src="/static/splash_logo.webm" type="video/webm">
         </video>
     </div>
-    
-    <div class="content-placeholder">
-        Проверка хедера
+
+    <!-- 2. Промо -->
+    <div id="promo-slider" class="screen">
+        <div class="slide active"><img src="/static/promo_01.webp"></div>
+        <div class="slide"><img src="/static/promo_02.webp"></div>
+        <div class="slide"><img src="/static/promo_03.webp"></div>
+        <div class="slide"><img src="/static/promo_04.webp"></div>
+    </div>
+
+    <!-- 3. Баннер -->
+    <div id="final-banner" class="screen">
+        <h2>PanGeos</h2>
+        <div class="tap-zone" onclick="nextScreen('reg-form')"></div>
+    </div>
+
+    <!-- 4. Регистрация -->
+    <div id="reg-form" class="screen">
+        <h2>Регистрация</h2>
+        <input type="email" id="email" placeholder="Email">
+        <button id="btn-send" onclick="sendCode()">Получить код</button>
+        
+        <div id="code-block" style="display:none; width:100%">
+            <input type="text" id="code" placeholder="Код из письма" maxlength="6">
+            <button id="btn-verify" onclick="verifyCode()">Войти</button>
+        </div>
+        <div id="msg" class="error-msg"></div>
+    </div>
+
+    <!-- 5. Игра -->
+    <div id="game-screen" class="screen">
+        <h1>Главный экран</h1>
+        <p>Баланс: 7000</p>
     </div>
 </div>
 
 <script>
-    // --- Инициализация Telegram WebApp ---
     const tg = window.Telegram.WebApp;
     
-    // Сообщаем Телеграму, что приложение готово
+    // Инициализация (НЕ МЕНЯЕМ, РАБОТАЕТ)
     tg.ready();
-    
-    // Устанавливаем цвета, чтобы хедер сливался с фоном (на случай, если Fullscreen не сработает мгновенно)
-    tg.setHeaderColor('#000000'); 
-    tg.setBackgroundColor('#000000'); 
-
-    // ГЛАВНОЕ ИСПРАВЛЕНИЕ:
-    // Пытаемся запросить полноэкранный режим. Это должно убрать нативную шапку Telegram.
     if (tg.requestFullscreen) {
         tg.requestFullscreen();
     } else {
-        // Fallback на старый метод, если новый недоступен
         tg.expand();
     }
+    tg.setHeaderColor('#000000');
+    tg.setBackgroundColor('#000000');
 
+    // Управление экранами
+    function nextScreen(id) {
+        document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+
+    // Переход Сплеш -> Промо
+    setTimeout(() => {
+        nextScreen('promo-slider');
+    }, 4000);
+
+    // Свайпы (ТОЛЬКО ВПЕРЕД)
+    let startX = 0;
+    let currentSlide = 0;
+    const slides = document.querySelectorAll('#promo-slider .slide');
+    const totalSlides = slides.length;
+    const slider = document.getElementById('promo-slider');
+    
+    slider.addEventListener('touchstart', e => {
+        startX = e.touches[0].clientX;
+    });
+
+    slider.addEventListener('touchend', e => {
+        const endX = e.changedTouches[0].clientX;
+        const diff = startX - endX;
+
+        // Свайп влево (вперед)
+        if (diff > 50) {
+            if (currentSlide < totalSlides - 1) {
+                slides[currentSlide].classList.remove('active');
+                currentSlide++;
+                slides[currentSlide].classList.add('active');
+            } else {
+                nextScreen('final-banner');
+            }
+        }
+    });
+
+    // Регистрация
+    let userEmail = "";
+    
+    async function sendCode() {
+        const email = document.getElementById('email').value;
+        if (!email) return document.getElementById('msg').innerText = "Введите email";
+        
+        document.getElementById('btn-send').disabled = true;
+        try {
+            const res = await fetch('/api/register/send', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({email: email})
+            });
+            const data = await res.json();
+            if (res.ok) {
+                userEmail = email;
+                document.getElementById('code-block').style.display = 'block';
+                document.getElementById('btn-send').style.display = 'none';
+                document.getElementById('msg').innerText = "Код отправлен";
+                document.getElementById('msg').style.color = "#4CAF50";
+            } else {
+                throw new Error(data.detail);
+            }
+        } catch (e) {
+            document.getElementById('msg').innerText = e.message;
+            document.getElementById('btn-send').disabled = false;
+        }
+    }
+
+    async function verifyCode() {
+        const code = document.getElementById('code').value;
+        if (code.length !== 6) return document.getElementById('msg').innerText = "Нужно 6 цифр";
+
+        document.getElementById('btn-verify').disabled = true;
+        try {
+            const res = await fetch('/api/register/verify', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({email: userEmail, code: code})
+            });
+            const data = await res.json();
+            if (res.ok) {
+                nextScreen('game-screen');
+            } else {
+                throw new Error(data.detail);
+            }
+        } catch (e) {
+            document.getElementById('msg').innerText = e.message;
+            document.getElementById('code').value = '';
+            document.getElementById('btn-verify').disabled = false;
+        }
+    }
 </script>
 </body>
 </html>
 """
 
 @app.get("/", response_class=HTMLResponse)
-async def read_root():
+async def root():
     return HTML_TEMPLATE
-
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
