@@ -13,6 +13,8 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
+BUILD = "26.12-5"
+
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 CODE_RE = re.compile(r"^\d{6}$")
 OTP_TTL = 900
@@ -48,6 +50,10 @@ async def supabase_post(endpoint: str, data: dict):
 @app.get("/health")
 async def health():
     return {"status": "ok"}
+
+@app.get("/version")
+async def version():
+    return {"build": BUILD, "status": "ok"}
 
 @app.post("/api/register/send")
 async def send_code(req: SendRequest):
@@ -121,6 +127,7 @@ HTML_TEMPLATE = """
         #app-container { width: 100%; height: 100%; position: relative; background: #000; overflow: hidden; contain: strict; }
         .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; align-items: center; justify-content: center; }
         .screen.active { display: flex; }
+        .global-build { position: fixed; right: 8px; bottom: 6px; z-index: 99998; font-size: 10px; color: #6b6b6b; pointer-events: none; letter-spacing: .04em; }
         #splash-screen { z-index: 100; background: #000; }
         video { width: 100%; height: 100%; object-fit: cover; }
         #promo-slider { z-index: 90; position: relative; width: 100%; height: 100%; touch-action: pan-x; }
@@ -154,17 +161,22 @@ HTML_TEMPLATE = """
         .btn-secondary { background: #2b2b2b; color: #e0e0e0; border: 1px solid #444; margin-top: 10px; }
         .btn-secondary:disabled { background: #1d1d1d; color: #777; }
         .link-btn { margin-top: 14px; color: #8ab4ff; font-size: 14px; padding: 8px 12px; cursor: pointer; touch-action: manipulation; }
-        .build-tag { position: absolute; right: 10px; bottom: 8px; font-size: 10px; color: #555; }
 
-        /* Приветственный баннер: живой момент зачисления */
+        /* Приветственный баннер: слой welcome-art зарезервирован под ваш макет */
         #welcome-screen { z-index: 65; background: radial-gradient(circle at 50% 30%, #14260f 0%, #000 72%); cursor: pointer; overflow: hidden; }
+        #welcome-art { position: absolute; inset: 0; background-size: cover; background-position: center; pointer-events: none; }
         .w-aurora { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; filter: blur(60px); opacity: .35; pointer-events: none; }
         .w-aurora.a1 { background: radial-gradient(circle, rgba(126,217,87,.5), transparent 60%); top: -30vmax; left: -20vmax; animation: drift1 9s ease-in-out infinite alternate; }
         .w-aurora.a2 { background: radial-gradient(circle, rgba(255,157,46,.4), transparent 60%); bottom: -35vmax; right: -25vmax; animation: drift2 11s ease-in-out infinite alternate; }
         @keyframes drift1 { from { transform: translate(0,0) scale(1); } to { transform: translate(8vmax,6vmax) scale(1.15); } }
         @keyframes drift2 { from { transform: translate(0,0) scale(1.1); } to { transform: translate(-7vmax,-5vmax) scale(.95); } }
-        .w-coins { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-        .w-coin { position: absolute; top: -12%; background: url('/static/coin_icon.png') center/contain no-repeat, radial-gradient(circle at 35% 30%, #ffe9a8, #ffc94d 55%, #b8791a); border-radius: 50%; box-shadow: 0 0 14px rgba(255,201,77,.55); animation: coinFall linear forwards; }
+        .w-coins { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+        .w-coin { position: absolute; top: -12%; border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, #ffe9a8, #ffc94d 55%, #b8791a 92%);
+            box-shadow: 0 0 14px rgba(255,201,77,.55), inset 0 0 0 2px rgba(120,70,10,.5), inset 0 -4px 8px rgba(120,70,10,.35);
+            animation: coinFall linear forwards; }
+        .w-coin img { width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 50%; }
+        .w-coin.still { animation: none; opacity: .9; }
         @keyframes coinFall {
             0% { transform: translateY(0) rotate(0deg); opacity: 0; }
             8% { opacity: 1; }
@@ -180,16 +192,16 @@ HTML_TEMPLATE = """
         .w-progress { width: 180px; height: 3px; margin: 26px auto 0; background: rgba(255,255,255,.12); border-radius: 2px; overflow: hidden; }
         .w-progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #7ed957, #ffc94d); }
         .w-hint { margin-top: 12px; color: #666; font-size: 12px; }
-        @media (prefers-reduced-motion: reduce) {
-            .w-aurora, .w-coin { animation: none; }
-        }
+        @media (prefers-reduced-motion: reduce) { .w-aurora { animation: none; } }
 
+        /* Главная: слой main-art зарезервирован под ваш макет */
         #game-screen { z-index: 60; background: radial-gradient(circle at 50% 20%, #101c0c 0%, #0a0a0a 70%); }
-        .hub-card { text-align: center; padding: 34px 46px; border: 1px solid rgba(255,201,77,.35); border-radius: 20px; background: rgba(255,201,77,.06); box-shadow: 0 0 40px rgba(255,201,77,.12); }
+        #main-art { position: absolute; inset: 0; background-size: cover; background-position: center; pointer-events: none; }
+        .hub-card { position: relative; text-align: center; padding: 34px 46px; border: 1px solid rgba(255,201,77,.35); border-radius: 20px; background: rgba(10,10,10,.72); box-shadow: 0 0 40px rgba(255,201,77,.12); }
         .hub-label { color: #8a8a8a; font-size: 12px; letter-spacing: .3em; text-transform: uppercase; }
         .hub-sum { font-size: 56px; font-weight: 800; color: #ffc94d; margin: 8px 0 2px; font-variant-numeric: tabular-nums; }
         .hub-sub { color: #cfcfcf; font-size: 14px; }
-        .hub-note { margin-top: 26px; color: #666; font-size: 12px; text-align: center; padding: 0 30px; }
+        .hub-note { position: relative; margin-top: 26px; color: #666; font-size: 12px; text-align: center; padding: 0 30px; }
     </style>
 </head>
 <body>
@@ -229,9 +241,9 @@ HTML_TEMPLATE = """
             <div class="hint">Код действует 15 минут</div>
         </div>
         <div id="msg" class="error-msg"></div>
-        <div class="build-tag">сборка 26.12 · 4</div>
     </div>
     <div id="welcome-screen" class="screen" onclick="skipWelcome()">
+        <div id="welcome-art"></div>
         <div class="w-aurora a1"></div>
         <div class="w-aurora a2"></div>
         <div class="w-coins" id="w-coins"></div>
@@ -248,6 +260,7 @@ HTML_TEMPLATE = """
         </div>
     </div>
     <div id="game-screen" class="screen">
+        <div id="main-art"></div>
         <div class="hub-card">
             <div class="hub-label">ваш баланс</div>
             <div class="hub-sum" id="game-balance">7 000</div>
@@ -256,6 +269,7 @@ HTML_TEMPLATE = """
         <div class="hub-note">Главная страница: разделы подключаются следующим шагом</div>
     </div>
 </div>
+<div class="global-build">сборка 26.12 · 5</div>
 
 <script>
     const tg = window.Telegram.WebApp;
@@ -440,7 +454,6 @@ HTML_TEMPLATE = """
         setMsg('', true);
     }
 
-    // Приветственный баннер: подсчёт суммы, дождь монет, 5 секунд или тап
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let welcomeBalance = 7000;
     let welcomeTimer = null;
@@ -450,19 +463,36 @@ HTML_TEMPLATE = """
     const welcomeSum = document.getElementById('welcome-sum');
     const progressFill = document.getElementById('w-progress-fill');
 
+    function makeCoin(size, left, top, still, dur, delay) {
+        const c = document.createElement('span');
+        c.className = 'w-coin' + (still ? ' still' : '');
+        c.style.width = size + 'px';
+        c.style.height = size + 'px';
+        c.style.left = left + '%';
+        if (still) {
+            c.style.top = top + '%';
+            c.style.transform = 'rotate(' + Math.round(Math.random() * 360) + 'deg)';
+        } else {
+            c.style.animationDuration = dur + 's';
+            c.style.animationDelay = delay + 's';
+        }
+        const im = document.createElement('img');
+        im.src = '/static/coin_icon.png';
+        im.alt = '';
+        im.addEventListener('error', () => im.remove());
+        c.appendChild(im);
+        return c;
+    }
     function spawnCoins() {
         coinsBox.innerHTML = '';
-        if (reduceMotion) return;
+        if (reduceMotion) {
+            for (let i = 0; i < 10; i++) {
+                coinsBox.appendChild(makeCoin(20 + Math.round(Math.random() * 24), 4 + Math.random() * 90, 8 + Math.random() * 78, true, 0, 0));
+            }
+            return;
+        }
         for (let i = 0; i < 16; i++) {
-            const c = document.createElement('span');
-            c.className = 'w-coin';
-            const size = 18 + Math.round(Math.random() * 26);
-            c.style.width = size + 'px';
-            c.style.height = size + 'px';
-            c.style.left = (4 + Math.random() * 92) + '%';
-            c.style.animationDuration = (2.6 + Math.random() * 2.4) + 's';
-            c.style.animationDelay = (Math.random() * 1.6) + 's';
-            coinsBox.appendChild(c);
+            coinsBox.appendChild(makeCoin(18 + Math.round(Math.random() * 26), 4 + Math.random() * 92, 0, false, 2.6 + Math.random() * 2.4, Math.random() * 1.6));
         }
     }
     function countUp(target) {
@@ -522,7 +552,7 @@ HTML_TEMPLATE = """
       vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     }
     var rows = [
-      row('BUILD', '26.12-4'),
+      row('BUILD', '26.12-5'),
       row('url', location.href),
       row('platform', tg ? tg.platform : '?'),
       row('version', tg ? tg.version : '?'),
