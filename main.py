@@ -60,28 +60,27 @@ HTML_TEMPLATE = """
 
         body, html {
             width: 100%;
-            height: 100vh; /* Жесткая привязка к высоте экрана */
+            height: 100vh;
             background-color: #000000;
             color: white;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            font-family: sans-serif;
             overflow: hidden;
             position: fixed;
             top: 0;
             left: 0;
-            /* Запрещаем любые системные жесты, которые могут вызвать смещение окна */
-            touch-action: none; 
+            overscroll-behavior: none;
+            touch-action: none; /* Полный запрет жестов браузера по умолчанию */
         }
 
-        /* Контейнер приложения */
         #app-container {
             width: 100%;
             height: 100%;
             position: relative;
             background: #000;
             overflow: hidden;
+            contain: strict;
         }
 
-        /* Экраны */
         .screen {
             position: absolute;
             top: 0;
@@ -94,21 +93,17 @@ HTML_TEMPLATE = """
             justify-content: center;
         }
 
-        .screen.active {
-            display: flex;
-        }
+        .screen.active { display: flex; }
 
-        /* Сплеш */
         #splash-screen { z-index: 100; background: #000; }
         video { width: 100%; height: 100%; object-fit: cover; }
 
-        /* Промо слайдер */
         #promo-slider { 
             z-index: 90; 
-            position: relative;
-            width: 100%;
-            height: 100%;
-            /* Разрешаем только горизонтальные жесты (свайп) */
+            position: relative; 
+            width: 100%; 
+            height: 100%; 
+            /* Разрешаем ТОЛЬКО горизонтальный свайп на слайдере */
             touch-action: pan-x; 
         }
         
@@ -119,20 +114,12 @@ HTML_TEMPLATE = """
             width: 100%;
             height: 100%;
             transform: translateX(100%); 
-            transition: transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            transition: transform 0.3s ease-out;
             pointer-events: none;
         }
         
-        .slide.active { 
-            transform: translateX(0); 
-            pointer-events: auto; 
-            z-index: 2;
-        }
-        
-        .slide.prev { 
-            transform: translateX(-100%); 
-            z-index: 1;
-        }
+        .slide.active { transform: translateX(0); pointer-events: auto; z-index: 2; }
+        .slide.prev { transform: translateX(-100%); z-index: 1; }
 
         .slide img { 
             width: 100%; 
@@ -141,17 +128,9 @@ HTML_TEMPLATE = """
             display: block;
         }
 
-        /* Баннер */
         #final-banner { z-index: 80; background: linear-gradient(45deg, #111, #333); }
-        .tap-zone {
-            position: absolute;
-            bottom: 10%;
-            left: 10%;
-            width: 80%;
-            height: 60px;
-        }
+        .tap-zone { position: absolute; bottom: 10%; left: 10%; width: 80%; height: 60px; }
 
-        /* Форма регистрации */
         #reg-form { z-index: 70; background: #111; padding: 20px; }
         input {
             width: 100%;
@@ -162,8 +141,7 @@ HTML_TEMPLATE = """
             color: white;
             border-radius: 8px;
             font-size: 16px;
-            /* Разрешаем взаимодействие с полями ввода */
-            touch-action: manipulation;
+            touch-action: manipulation; /* Разрешаем ввод только здесь */
         }
         button {
             width: 100%;
@@ -180,35 +158,30 @@ HTML_TEMPLATE = """
         button:disabled { background: #555; }
         .error-msg { color: #ff5555; margin-top: 10px; text-align: center; }
 
-        /* Игра */
         #game-screen { z-index: 60; background: #1a1a1a; }
     </style>
 </head>
 <body>
 
 <div id="app-container">
-    <!-- 1. Сплеш -->
     <div id="splash-screen" class="screen active">
         <video id="splash-video" autoplay muted playsinline>
             <source src="/static/splash_logo.webm" type="video/webm">
         </video>
     </div>
 
-    <!-- 2. Промо -->
     <div id="promo-slider" class="screen">
-        <div class="slide active" data-index="0"><img src="/static/promo_01.webp"></div>
-        <div class="slide" data-index="1"><img src="/static/promo_02.webp"></div>
-        <div class="slide" data-index="2"><img src="/static/promo_03.webp"></div>
-        <div class="slide" data-index="3"><img src="/static/promo_04.webp"></div>
+        <div class="slide active"><img src="/static/promo_01.webp"></div>
+        <div class="slide"><img src="/static/promo_02.webp"></div>
+        <div class="slide"><img src="/static/promo_03.webp"></div>
+        <div class="slide"><img src="/static/promo_04.webp"></div>
     </div>
 
-    <!-- 3. Баннер -->
     <div id="final-banner" class="screen">
         <h2>PanGeos</h2>
         <div class="tap-zone" onclick="nextScreen('reg-form')"></div>
     </div>
 
-    <!-- 4. Регистрация -->
     <div id="reg-form" class="screen">
         <h2>Регистрация</h2>
         <input type="email" id="email" placeholder="Email">
@@ -221,7 +194,6 @@ HTML_TEMPLATE = """
         <div id="msg" class="error-msg"></div>
     </div>
 
-    <!-- 5. Игра -->
     <div id="game-screen" class="screen">
         <h1>Главный экран</h1>
         <p>Баланс: 7000</p>
@@ -252,8 +224,9 @@ HTML_TEMPLATE = """
         nextScreen('promo-slider');
     }, 4000);
 
-    // Свайпы (ТОЛЬКО ВПЕРЕД)
+    // Свайпы (ТОЛЬКО ГОРИЗОНТАЛЬНОЕ ДВИЖЕНИЕ)
     let startX = 0;
+    let startY = 0;
     let currentSlide = 0;
     const slides = document.querySelectorAll('#promo-slider .slide');
     const totalSlides = slides.length;
@@ -261,14 +234,19 @@ HTML_TEMPLATE = """
     
     slider.addEventListener('touchstart', e => {
         startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
     }, {passive: false});
 
     slider.addEventListener('touchend', e => {
         const endX = e.changedTouches[0].clientX;
-        const diff = startX - endX;
+        const endY = e.changedTouches[0].clientY;
+        
+        const diffX = startX - endX;
+        const diffY = Math.abs(startY - endY);
 
-        // Свайп влево (вперед)
-        if (diff > 50) {
+        // Проверяем, что движение было преимущественно горизонтальным
+        // Если вертикальное смещение больше горизонтального - игнорируем
+        if (diffX > 50 && diffX > diffY) {
             if (currentSlide < totalSlides - 1) {
                 slides[currentSlide].classList.remove('active');
                 slides[currentSlide].classList.add('prev');
@@ -280,6 +258,7 @@ HTML_TEMPLATE = """
                 nextScreen('final-banner');
             }
         }
+        // Вертикальное движение (diffY > diffX) просто игнорируется
     }, {passive: false});
 
     // Регистрация
