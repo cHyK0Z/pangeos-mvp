@@ -64,11 +64,13 @@ HTML_TEMPLATE = """
             background-color: #000000;
             color: white;
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-            overflow: hidden; /* Блокировка скролла */
-            position: fixed; /* Фиксация позиции */
+            /* Блокируем смещение окна ТМА */
+            overscroll-behavior: none; 
+            position: fixed;
             top: 0;
             left: 0;
-            touch-action: none; /* ОТКЛЮЧЕНИЕ СИСТЕМНЫХ ЖЕСТОВ (СКРОЛЛА) */
+            /* Разрешаем касания, но запрещаем системные жесты навигации браузера */
+            touch-action: pan-x pan-y; 
         }
 
         /* Контейнер приложения */
@@ -77,6 +79,7 @@ HTML_TEMPLATE = """
             height: 100%;
             position: relative;
             background: #000;
+            overflow: hidden; /* Обрезаем контент, выходящий за рамки экрана */
         }
 
         /* Экраны */
@@ -86,7 +89,7 @@ HTML_TEMPLATE = """
             left: 0;
             width: 100%;
             height: 100%;
-            display: none; /* Скрыты по умолчанию */
+            display: none;
             flex-direction: column;
             align-items: center;
             justify-content: center;
@@ -101,19 +104,41 @@ HTML_TEMPLATE = """
         video { width: 100%; height: 100%; object-fit: cover; }
 
         /* Промо слайдер */
-        #promo-slider { z-index: 90; }
+        #promo-slider { 
+            z-index: 90; 
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+        
         .slide {
             position: absolute;
             top: 0;
             left: 0;
             width: 100%;
             height: 100%;
-            opacity: 0;
-            transition: opacity 0.5s ease;
+            transform: translateX(100%); 
+            transition: transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
             pointer-events: none;
         }
-        .slide.active { opacity: 1; pointer-events: auto; }
-        .slide img { width: 100%; height: 100%; object-fit: cover; }
+        
+        .slide.active { 
+            transform: translateX(0); 
+            pointer-events: auto; 
+            z-index: 2;
+        }
+        
+        .slide.prev { 
+            transform: translateX(-100%); 
+            z-index: 1;
+        }
+
+        .slide img { 
+            width: 100%; 
+            height: 100%; 
+            object-fit: cover; 
+            display: block;
+        }
 
         /* Баннер */
         #final-banner { z-index: 80; background: linear-gradient(45deg, #111, #333); }
@@ -123,7 +148,6 @@ HTML_TEMPLATE = """
             left: 10%;
             width: 80%;
             height: 60px;
-            /* background: rgba(255,255,255,0.1); Для отладки */
         }
 
         /* Форма регистрации */
@@ -168,10 +192,10 @@ HTML_TEMPLATE = """
 
     <!-- 2. Промо -->
     <div id="promo-slider" class="screen">
-        <div class="slide active"><img src="/static/promo_01.webp"></div>
-        <div class="slide"><img src="/static/promo_02.webp"></div>
-        <div class="slide"><img src="/static/promo_03.webp"></div>
-        <div class="slide"><img src="/static/promo_04.webp"></div>
+        <div class="slide active" data-index="0"><img src="/static/promo_01.webp"></div>
+        <div class="slide" data-index="1"><img src="/static/promo_02.webp"></div>
+        <div class="slide" data-index="2"><img src="/static/promo_03.webp"></div>
+        <div class="slide" data-index="3"><img src="/static/promo_04.webp"></div>
     </div>
 
     <!-- 3. Баннер -->
@@ -203,7 +227,7 @@ HTML_TEMPLATE = """
 <script>
     const tg = window.Telegram.WebApp;
     
-    // Инициализация (НЕ МЕНЯЕМ, РАБОТАЕТ)
+    // Инициализация (НЕ МЕНЯЕМ)
     tg.ready();
     if (tg.requestFullscreen) {
         tg.requestFullscreen();
@@ -233,7 +257,7 @@ HTML_TEMPLATE = """
     
     slider.addEventListener('touchstart', e => {
         startX = e.touches[0].clientX;
-    });
+    }, {passive: false});
 
     slider.addEventListener('touchend', e => {
         const endX = e.changedTouches[0].clientX;
@@ -243,13 +267,16 @@ HTML_TEMPLATE = """
         if (diff > 50) {
             if (currentSlide < totalSlides - 1) {
                 slides[currentSlide].classList.remove('active');
+                slides[currentSlide].classList.add('prev');
+                
                 currentSlide++;
+                
                 slides[currentSlide].classList.add('active');
             } else {
                 nextScreen('final-banner');
             }
         }
-    });
+    }, {passive: false});
 
     // Регистрация
     let userEmail = "";
