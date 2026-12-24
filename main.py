@@ -60,17 +60,16 @@ HTML_TEMPLATE = """
 
         body, html {
             width: 100%;
-            height: 100%;
+            height: 100vh; /* Жесткая привязка к высоте экрана */
             background-color: #000000;
             color: white;
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-            /* Блокируем смещение окна ТМА */
-            overscroll-behavior: none; 
+            overflow: hidden;
             position: fixed;
             top: 0;
             left: 0;
-            /* Разрешаем касания, но запрещаем системные жесты навигации браузера */
-            touch-action: pan-x pan-y; 
+            /* Запрещаем любые системные жесты, которые могут вызвать смещение окна */
+            touch-action: none; 
         }
 
         /* Контейнер приложения */
@@ -79,7 +78,7 @@ HTML_TEMPLATE = """
             height: 100%;
             position: relative;
             background: #000;
-            overflow: hidden; /* Обрезаем контент, выходящий за рамки экрана */
+            overflow: hidden;
         }
 
         /* Экраны */
@@ -109,6 +108,8 @@ HTML_TEMPLATE = """
             position: relative;
             width: 100%;
             height: 100%;
+            /* Разрешаем только горизонтальные жесты (свайп) */
+            touch-action: pan-x; 
         }
         
         .slide {
@@ -161,6 +162,8 @@ HTML_TEMPLATE = """
             color: white;
             border-radius: 8px;
             font-size: 16px;
+            /* Разрешаем взаимодействие с полями ввода */
+            touch-action: manipulation;
         }
         button {
             width: 100%;
@@ -172,6 +175,7 @@ HTML_TEMPLATE = """
             font-weight: bold;
             font-size: 16px;
             cursor: pointer;
+            touch-action: manipulation;
         }
         button:disabled { background: #555; }
         .error-msg { color: #ff5555; margin-top: 10px; text-align: center; }
