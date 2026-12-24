@@ -13,7 +13,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
-BUILD = "26.12-5"
+BUILD = "26.12-6"
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 CODE_RE = re.compile(r"^\d{6}$")
@@ -117,17 +117,23 @@ HTML_TEMPLATE = """
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>PanGeos</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300&display=swap" rel="stylesheet">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-weight: 300; }
         body, html {
-            width: 100%; height: 100vh; background-color: #000; color: white; font-family: sans-serif;
+            width: 100%; height: 100vh; background-color: #000; color: white;
             overflow: hidden; position: fixed; top: 0; left: 0; overscroll-behavior: none; touch-action: none;
         }
         #app-container { width: 100%; height: 100%; position: relative; background: #000; overflow: hidden; contain: strict; }
         .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; align-items: center; justify-content: center; }
         .screen.active { display: flex; }
-        .global-build { position: fixed; right: 8px; bottom: 6px; z-index: 99998; font-size: 10px; color: #6b6b6b; pointer-events: none; letter-spacing: .04em; }
+        .global-build { position: fixed; right: 10px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 99998;
+            font-size: 11px; color: #c9c9c9; background: rgba(0,0,0,.62); border: 1px solid rgba(255,255,255,.14);
+            padding: 4px 9px; border-radius: 999px; pointer-events: none; letter-spacing: .05em; }
         #splash-screen { z-index: 100; background: #000; }
         video { width: 100%; height: 100%; object-fit: cover; }
         #promo-slider { z-index: 90; position: relative; width: 100%; height: 100%; touch-action: pan-x; }
@@ -136,33 +142,40 @@ HTML_TEMPLATE = """
         .slide.prev { transform: translateX(-100%); z-index: 1; }
         .slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
         .slide-fallback { background: radial-gradient(circle at 50% 35%, #10240c 0%, #000 75%); }
-        .slide-fallback::after { content: attr(data-num); position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 96px; font-weight: 800; color: #ffc94d; opacity: .8; }
-        .promo-dots { position: absolute; bottom: 5%; left: 0; width: 100%; display: flex; justify-content: center; gap: 8px; z-index: 5; pointer-events: none; }
+        .slide-fallback::after { content: attr(data-num); position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 96px; color: #ffc94d; opacity: .8; }
+        .promo-dots { position: absolute; bottom: calc(5% + env(safe-area-inset-bottom, 0px)); left: 0; width: 100%; display: flex; justify-content: center; gap: 8px; z-index: 5; pointer-events: none; }
         .dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.25); transition: background .3s, transform .3s; }
         .dot.active { background: #ffc94d; transform: scale(1.3); }
-        .promo-hint { position: absolute; bottom: 9%; left: 0; width: 100%; text-align: center; color: rgba(255,255,255,.55); font-size: 13px; z-index: 5; pointer-events: none; transition: opacity .5s; }
 
         #final-banner { z-index: 80; background: radial-gradient(circle at 50% 28%, #14260f 0%, #050505 70%); cursor: pointer; }
         .banner-eyebrow { color: #7ed957; letter-spacing: .35em; font-size: 11px; text-transform: uppercase; margin-bottom: 14px; }
-        .banner-title { font-size: 56px; font-weight: 800; color: #ffc94d; text-shadow: 0 0 32px rgba(255,201,77,.4); letter-spacing: .02em; }
+        .banner-title { font-size: 56px; color: #ffc94d; text-shadow: 0 0 32px rgba(255,201,77,.4); letter-spacing: .01em; }
         .banner-sub { color: #cfcfcf; font-size: 15px; margin-top: 10px; text-align: center; padding: 0 32px; }
-        .banner-bonus { margin-top: 26px; padding: 8px 18px; border: 1px solid rgba(126,217,87,.5); border-radius: 999px; color: #7ed957; font-size: 14px; font-weight: bold; background: rgba(126,217,87,.08); }
-        .banner-btn { margin-top: 22px; width: auto; padding: 16px 34px; background: linear-gradient(135deg, #ffc94d, #ff9d2e); color: #1a1206; font-size: 17px; font-weight: 800; border-radius: 14px; box-shadow: 0 8px 28px rgba(255,157,46,.35); }
+        .banner-bonus { margin-top: 26px; padding: 8px 18px; border: 1px solid rgba(126,217,87,.5); border-radius: 999px; color: #7ed957; font-size: 14px; background: rgba(126,217,87,.08); }
+        .banner-btn { margin-top: 22px; width: auto; padding: 16px 34px; background: linear-gradient(135deg, #ffc94d, #ff9d2e); color: #1a1206; font-size: 17px; border-radius: 14px; box-shadow: 0 8px 28px rgba(255,157,46,.35); letter-spacing: .02em; }
         .banner-btn:active { transform: scale(.97); }
 
-        #reg-form { z-index: 70; background: #111; padding: 20px; }
-        input { width: 100%; padding: 15px; margin: 10px 0; background: #222; border: 1px solid #444; color: white; border-radius: 8px; font-size: 16px; touch-action: manipulation; }
-        button { width: 100%; padding: 15px; background: #4CAF50; color: white; border: none; border-radius: 8px; font-weight: bold; font-size: 16px; cursor: pointer; touch-action: manipulation; }
+        #reg-form { z-index: 70; background: #111; padding: 24px 20px calc(24px + env(safe-area-inset-bottom, 0px));
+            justify-content: flex-start; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ffc94d rgba(255,255,255,.06); }
+        #reg-form::-webkit-scrollbar { width: 6px; }
+        #reg-form::-webkit-scrollbar-track { background: rgba(255,255,255,.06); }
+        #reg-form::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #ffc94d, #7ed957); border-radius: 3px; }
+        #reg-form::-webkit-scrollbar-thumb:hover { background: #ffe9a8; }
+        .reg-inner { width: 100%; margin: auto 0; display: flex; flex-direction: column; align-items: center; animation: riseIn .55s cubic-bezier(.2,.7,.2,1) both; }
+        input { width: 100%; padding: 15px; margin: 10px 0; background: #222; border: 1px solid #444; color: white; border-radius: 8px; font-size: 16px; touch-action: manipulation; transition: border-color .2s, box-shadow .2s; }
+        input:focus { outline: none; border-color: #ffc94d; box-shadow: 0 0 0 3px rgba(255,201,77,.15); }
+        button { width: 100%; padding: 15px; background: #4CAF50; color: white; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; touch-action: manipulation; letter-spacing: .02em; transition: transform .12s; }
+        button:active { transform: scale(.98); }
+        button:focus-visible { outline: 2px solid #7ed957; outline-offset: 2px; }
         button:disabled { background: #555; }
         .error-msg { color: #ff5555; margin-top: 10px; text-align: center; min-height: 18px; font-size: 14px; }
         .reg-step { width: 100%; display: flex; flex-direction: column; align-items: center; }
-        .hint { color: #8a8a8a; font-size: 13px; margin-top: 10px; text-align: center; }
+        .hint { color: #8a8a8a; font-size: 13px; margin-top: 10px; text-align: center; line-height: 1.5; }
         .attempts { color: #8a8a8a; font-size: 14px; margin-top: 4px; }
         .btn-secondary { background: #2b2b2b; color: #e0e0e0; border: 1px solid #444; margin-top: 10px; }
         .btn-secondary:disabled { background: #1d1d1d; color: #777; }
         .link-btn { margin-top: 14px; color: #8ab4ff; font-size: 14px; padding: 8px 12px; cursor: pointer; touch-action: manipulation; }
 
-        /* Приветственный баннер: слой welcome-art зарезервирован под ваш макет */
         #welcome-screen { z-index: 65; background: radial-gradient(circle at 50% 30%, #14260f 0%, #000 72%); cursor: pointer; overflow: hidden; }
         #welcome-art { position: absolute; inset: 0; background-size: cover; background-position: center; pointer-events: none; }
         .w-aurora { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; filter: blur(60px); opacity: .35; pointer-events: none; }
@@ -182,26 +195,29 @@ HTML_TEMPLATE = """
             8% { opacity: 1; }
             100% { transform: translateY(125vh) rotate(720deg); opacity: .9; }
         }
-        .welcome-card { position: relative; text-align: center; padding: 24px; z-index: 2; }
+        .welcome-card { position: relative; text-align: center; padding: 24px; z-index: 2; animation: riseIn .55s cubic-bezier(.2,.7,.2,1) both; }
         .w-eyebrow { color: #7ed957; letter-spacing: .3em; font-size: 11px; text-transform: uppercase; }
-        .w-sum { font-size: 76px; font-weight: 800; margin: 14px 0 4px; background: linear-gradient(180deg, #ffe9a8, #ffc94d 45%, #ff9d2e); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: 0 0 44px rgba(255,201,77,.35); font-variant-numeric: tabular-nums; }
+        .w-sum { font-size: 76px; margin: 14px 0 4px; background: linear-gradient(180deg, #ffe9a8, #ffc94d 45%, #ff9d2e); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: 0 0 44px rgba(255,201,77,.35); font-variant-numeric: tabular-nums; }
         .w-sub { color: #e6e6e6; font-size: 16px; }
         .w-chips { display: flex; gap: 10px; justify-content: center; margin-top: 22px; flex-wrap: wrap; }
-        .chip { padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: bold; border: 1px solid rgba(126,217,87,.45); color: #7ed957; background: rgba(126,217,87,.08); }
+        .chip { padding: 7px 14px; border-radius: 999px; font-size: 13px; border: 1px solid rgba(126,217,87,.45); color: #7ed957; background: rgba(126,217,87,.08); }
         .chip-gold { border-color: rgba(255,201,77,.5); color: #ffc94d; background: rgba(255,201,77,.08); }
         .w-progress { width: 180px; height: 3px; margin: 26px auto 0; background: rgba(255,255,255,.12); border-radius: 2px; overflow: hidden; }
         .w-progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #7ed957, #ffc94d); }
         .w-hint { margin-top: 12px; color: #666; font-size: 12px; }
-        @media (prefers-reduced-motion: reduce) { .w-aurora { animation: none; } }
 
-        /* Главная: слой main-art зарезервирован под ваш макет */
         #game-screen { z-index: 60; background: radial-gradient(circle at 50% 20%, #101c0c 0%, #0a0a0a 70%); }
         #main-art { position: absolute; inset: 0; background-size: cover; background-position: center; pointer-events: none; }
-        .hub-card { position: relative; text-align: center; padding: 34px 46px; border: 1px solid rgba(255,201,77,.35); border-radius: 20px; background: rgba(10,10,10,.72); box-shadow: 0 0 40px rgba(255,201,77,.12); }
+        .hub-card { position: relative; text-align: center; padding: 34px 46px; border: 1px solid rgba(255,201,77,.35); border-radius: 20px; background: rgba(10,10,10,.72); box-shadow: 0 0 40px rgba(255,201,77,.12); animation: riseIn .55s cubic-bezier(.2,.7,.2,1) both; }
         .hub-label { color: #8a8a8a; font-size: 12px; letter-spacing: .3em; text-transform: uppercase; }
-        .hub-sum { font-size: 56px; font-weight: 800; color: #ffc94d; margin: 8px 0 2px; font-variant-numeric: tabular-nums; }
+        .hub-sum { font-size: 56px; color: #ffc94d; margin: 8px 0 2px; font-variant-numeric: tabular-nums; }
         .hub-sub { color: #cfcfcf; font-size: 14px; }
         .hub-note { position: relative; margin-top: 26px; color: #666; font-size: 12px; text-align: center; padding: 0 30px; }
+
+        @keyframes riseIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+        @media (prefers-reduced-motion: reduce) {
+            .w-aurora, .reg-inner, .welcome-card, .hub-card { animation: none; }
+        }
     </style>
 </head>
 <body>
@@ -214,7 +230,6 @@ HTML_TEMPLATE = """
         <div class="slide"><img src="/static/promo_02.webp"></div>
         <div class="slide"><img src="/static/promo_03.webp"></div>
         <div class="slide"><img src="/static/promo_04.webp"></div>
-        <div class="promo-hint" id="promo-hint">свайп влево →</div>
         <div class="promo-dots" id="promo-dots"><span class="dot active"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
     </div>
     <div id="final-banner" class="screen" onclick="nextScreen('reg-form')">
@@ -225,22 +240,25 @@ HTML_TEMPLATE = """
         <button class="banner-btn" onclick="nextScreen('reg-form')">Вот нежданчик... вступаю!</button>
     </div>
     <div id="reg-form" class="screen">
-        <h2>Регистрация</h2>
-        <div id="email-step" class="reg-step">
-            <input type="email" id="email" placeholder="Email" autocomplete="email">
-            <button id="btn-send" onclick="sendCode(false)">Получить код</button>
-            <div class="hint">На email придёт одноразовый код из 6 цифр</div>
+        <div class="reg-inner">
+            <h2>Регистрация</h2>
+            <div id="email-step" class="reg-step">
+                <input type="email" id="email" placeholder="Email" autocomplete="email">
+                <button id="btn-send" onclick="sendCode(false)">Получить код</button>
+                <div class="hint">На email придёт одноразовый код из 6 цифр</div>
+            </div>
+            <div id="code-step" class="reg-step" style="display:none">
+                <div class="hint" id="code-sent-to"></div>
+                <input type="text" id="code" placeholder="Код из письма" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
+                <div class="attempts" id="attempts-line">Осталось попыток: 3</div>
+                <button id="btn-verify" onclick="verifyCode()">Подтвердить код</button>
+                <button id="btn-resend" class="btn-secondary" onclick="sendCode(true)" disabled>Отправить код повторно</button>
+                <div class="link-btn" onclick="changeEmail()">Изменить email</div>
+                <div class="hint">Email можно исправить до подтверждения кода.<br>После регистрации он закрепляется за аккаунтом навсегда.</div>
+                <div class="hint">Код действует 15 минут</div>
+            </div>
+            <div id="msg" class="error-msg"></div>
         </div>
-        <div id="code-step" class="reg-step" style="display:none">
-            <div class="hint" id="code-sent-to"></div>
-            <input type="text" id="code" placeholder="Код из письма" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
-            <div class="attempts" id="attempts-line">Осталось попыток: 3</div>
-            <button id="btn-verify" onclick="verifyCode()">Подтвердить код</button>
-            <button id="btn-resend" class="btn-secondary" onclick="sendCode(true)" disabled>Отправить код повторно</button>
-            <div class="link-btn" onclick="changeEmail()">Изменить email</div>
-            <div class="hint">Код действует 15 минут</div>
-        </div>
-        <div id="msg" class="error-msg"></div>
     </div>
     <div id="welcome-screen" class="screen" onclick="skipWelcome()">
         <div id="welcome-art"></div>
@@ -269,7 +287,7 @@ HTML_TEMPLATE = """
         <div class="hub-note">Главная страница: разделы подключаются следующим шагом</div>
     </div>
 </div>
-<div class="global-build">сборка 26.12 · 5</div>
+<div class="global-build">сборка 26.12 · 6</div>
 
 <script>
     const tg = window.Telegram.WebApp;
@@ -304,10 +322,8 @@ HTML_TEMPLATE = """
     });
 
     const dots = document.querySelectorAll('#promo-dots .dot');
-    const promoHint = document.getElementById('promo-hint');
     function updateDots() {
         dots.forEach((d, i) => d.classList.toggle('active', i === currentSlide));
-        if (currentSlide > 0) promoHint.style.opacity = '0';
     }
 
     let startX = 0, startY = 0, currentSlide = 0;
@@ -542,7 +558,7 @@ HTML_TEMPLATE = """
 (function () {
   var tg = window.Telegram && window.Telegram.WebApp;
   var box = document.createElement('div');
-  box.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99999;max-width:92vw;background:rgba(0,0,0,0.88);color:#7CFC00;font:12px/1.6 monospace;padding:10px 12px;border:1px solid #7CFC00;border-radius:8px;display:none;white-space:pre-wrap;pointer-events:none;';
+  box.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99999;max-width:92vw;background:rgba(0,0,0,0.88);color:#7CFC00;font:300 12px/1.6 Inter, sans-serif;padding:10px 12px;border:1px solid #7CFC00;border-radius:8px;display:none;white-space:pre-wrap;pointer-events:none;';
   document.body.appendChild(box);
   function row(name, val) { return name + ': ' + val; }
   function render() {
@@ -552,7 +568,7 @@ HTML_TEMPLATE = """
       vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     }
     var rows = [
-      row('BUILD', '26.12-5'),
+      row('BUILD', '26.12-6'),
       row('url', location.href),
       row('platform', tg ? tg.platform : '?'),
       row('version', tg ? tg.version : '?'),
