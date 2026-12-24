@@ -22,7 +22,7 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 class RegisterRequest(BaseModel):
     email: str
     code: str
-    telegram_id: int | None = None # Опционально, если передаем из TG
+    telegram_id: int | None = None
 
 class SendOtpRequest(BaseModel):
     email: str
@@ -50,11 +50,7 @@ async def supabase_request(method: str, endpoint: str, json_data: dict = None, h
         
         return response.status_code, response.json()
 
-def generate_otp():
-    """Генерация 6-значного кода"""
-    return ''.join(random.choices(string.digits, k=6))
-
-# Хранилище OTP в памяти (для MVP). В продакшене лучше использовать Redis или таблицу в БД.
+# Хранилище OTP в памяти (для MVP)
 otp_store = {}
 
 # --- API Endpoints ---
@@ -121,7 +117,6 @@ HTML_TEMPLATE = """
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <!-- Важно: viewport-fit=cover разрешает контенту занимать всю область, включая safe area -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>PanGeos</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -130,10 +125,10 @@ HTML_TEMPLATE = """
         * {
             box-sizing: border-box;
             -webkit-tap-highlight-color: transparent;
+            user-select: none; /* Запрет выделения текста */
         }
 
         :root {
-            /* Используем переменные Telegram, если они доступны, иначе fallback */
             --tg-safe-area-top: var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px));
             --tg-safe-area-bottom: var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
             --tg-viewport-height: var(--tg-viewport-stable-height, 100vh);
@@ -143,13 +138,12 @@ HTML_TEMPLATE = """
             margin: 0;
             padding: 0;
             width: 100%;
-            /* Высота равна стабильной высоте вьюпорта Telegram */
-            height: var(--tg-viewport-height);
+            height: var(--tg-viewport-height); /* Фиксируем высоту */
             background-color: #000000;
             color: white;
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-            overflow: hidden; /* Запрещаем скролл всей страницы */
-            position: fixed; /* Фиксируем body, чтобы избежать скролла на iOS */
+            overflow: hidden; /* БЛОКИРУЕМ СКРОЛЛ ВСЕЙ СТРАНИЦЫ */
+            position: fixed; /* Фиксируем body */
             top: 0;
             left: 0;
         }
@@ -158,12 +152,14 @@ HTML_TEMPLATE = """
         #app-container {
             width: 100%;
             height: 100%;
+            max-width: 600px; /* Ограничение ширины для десктопа */
+            margin: 0 auto; /* Центрирование на десктопе */
             position: relative;
-            /* Отступ сверху равен безопасной зоне Telegram */
             padding-top: var(--tg-safe-area-top);
             padding-bottom: var(--tg-safe-area-bottom);
             display: flex;
             flex-direction: column;
+            background: #000;
         }
 
         /* Сплеш экран */
@@ -201,35 +197,40 @@ HTML_TEMPLATE = """
             width: 100%;
             height: 100%;
             opacity: 0;
-            transition: opacity 0.5s ease-in-out;
+            transition: opacity 0.3s ease-in-out;
             pointer-events: none;
+            z-index: 1;
         }
 
         .slide.active {
             opacity: 1;
             pointer-events: auto;
+            z-index: 2;
         }
 
         .slide img {
             width: 100%;
             height: 100%;
-            object-fit: cover;
+            object-fit: cover; /* Картинка заполняет весь блок */
             display: block;
         }
 
-        /* Презентационные пометки +1500 */
-        .bonus-label {
+        /* Зоны навигации (невидимые кнопки) */
+        .nav-zone {
             position: absolute;
-            top: 20%;
-            right: 10%;
-            background: rgba(255, 215, 0, 0.8);
-            color: #000;
-            padding: 5px 10px;
-            border-radius: 12px;
-            font-weight: bold;
-            font-size: 14px;
-            pointer-events: none;
+            top: 0;
+            height: 100%;
+            width: 30%; /* 30% экрана справа и слева */
             z-index: 10;
+            cursor: pointer;
+        }
+        
+        .nav-next {
+            right: 0;
+        }
+        
+        .nav-prev {
+            left: 0;
         }
 
         /* Финальный баннер */
@@ -241,36 +242,31 @@ HTML_TEMPLATE = """
             background: #000;
         }
         
-        #final-banner img {
+        /* Если у вас есть отдельная картинка для финального баннера, раскомментируйте img ниже */
+        /* #final-banner img { width: 100%; height: 100%; object-fit: cover; } */
+        
+        /* Заглушка для финального баннера (если нет картинки) */
+        .final-banner-placeholder {
             width: 100%;
             height: 100%;
-            object-fit: cover;
+            background: linear-gradient(45deg, #111, #333);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
         }
 
         /* Невидимая кнопка на финальном баннере */
         #start-btn-overlay {
             position: absolute;
-            bottom: 15%;
+            bottom: 10%; /* Положение кнопки "Вступаю" */
             left: 10%;
             width: 80%;
             height: 60px;
-            z-index: 10;
+            z-index: 20;
             cursor: pointer;
-        }
-
-        .bonus-label-final {
-            position: absolute;
-            bottom: 18%;
-            left: 50%;
-            transform: translateX(-50%);
-            background: rgba(255, 215, 0, 0.9);
-            color: #000;
-            padding: 8px 16px;
-            border-radius: 16px;
-            font-weight: bold;
-            font-size: 16px;
-            pointer-events: none;
-            z-index: 11;
+            /* background: rgba(255,0,0,0.3); Для отладки */
         }
 
         /* Форма регистрации */
@@ -283,6 +279,7 @@ HTML_TEMPLATE = """
             height: 100%;
             padding: 20px;
             background: #111;
+            z-index: 30;
         }
 
         input {
@@ -328,21 +325,9 @@ HTML_TEMPLATE = """
             background: #1a1a1a;
             color: white;
             padding: 20px;
+            z-index: 40;
         }
 
-        /* Диагностический блок (скрыт по умолчанию) */
-        #debug-info {
-            display: none; /* Включите 'block' для отладки */
-            position: fixed;
-            bottom: 0;
-            left: 0;
-            background: rgba(0,0,0,0.8);
-            color: lime;
-            font-size: 10px;
-            padding: 5px;
-            z-index: 9999;
-            width: 100%;
-        }
     </style>
 </head>
 <body>
@@ -357,37 +342,48 @@ HTML_TEMPLATE = """
 
     <!-- Promo Slider -->
     <div id="promo-slider">
+        <!-- Слайд 1 -->
         <div class="slide active" data-index="0">
             <img src="/static/promo_01.webp" alt="Promo 1">
-            <div class="bonus-label">+1500</div>
+            <!-- Зоны навигации -->
+            <div class="nav-zone nav-prev" onclick="prevSlide()"></div>
+            <div class="nav-zone nav-next" onclick="nextSlide()"></div>
         </div>
+        <!-- Слайд 2 -->
         <div class="slide" data-index="1">
             <img src="/static/promo_02.webp" alt="Promo 2">
-            <div class="bonus-label">+1500</div>
+            <div class="nav-zone nav-prev" onclick="prevSlide()"></div>
+            <div class="nav-zone nav-next" onclick="nextSlide()"></div>
         </div>
+        <!-- Слайд 3 -->
         <div class="slide" data-index="2">
             <img src="/static/promo_03.webp" alt="Promo 3">
-            <div class="bonus-label">+1500</div>
+            <div class="nav-zone nav-prev" onclick="prevSlide()"></div>
+            <div class="nav-zone nav-next" onclick="nextSlide()"></div>
         </div>
+        <!-- Слайд 4 -->
         <div class="slide" data-index="3">
             <img src="/static/promo_04.webp" alt="Promo 4">
-            <div class="bonus-label">+1500</div>
+            <div class="nav-zone nav-prev" onclick="prevSlide()"></div>
+            <div class="nav-zone nav-next" onclick="nextSlide()"></div>
         </div>
     </div>
 
     <!-- Final Banner -->
     <div id="final-banner">
-        <div style="width:100%; height:100%; background: linear-gradient(45deg, #111, #333); display:flex; align-items:center; justify-content:center;">
-            <h2 style="text-align:center; padding:20px;">Добро пожаловать в PanGeos<br><small>reel|life • VisitHub • HN-Market</small></h2>
+        <!-- Если есть картинка финального баннера, используйте <img> вместо div ниже -->
+        <div class="final-banner-placeholder">
+            <h2>Добро пожаловать в PanGeos<br><small>reel|life • VisitHub • HN-Market</small></h2>
         </div>
-        <div class="bonus-label-final">+1000</div>
-        <div id="start-btn-overlay"></div>
+        
+        <!-- Невидимая кнопка "Вступаю" -->
+        <div id="start-btn-overlay" onclick="showRegistration()"></div>
     </div>
 
     <!-- Registration Form -->
     <div id="registration-form">
         <h2>Регистрация</h2>
-        <p style="color:#aaa; font-size:12px; text-align:center;">Введите email для восстановления доступа</p>
+        <p style="color:#aaa; font-size:12px; text-align:center; margin-bottom: 20px;">Введите email для восстановления доступа</p>
         <input type="email" id="email-input" placeholder="Ваш Email">
         <button id="send-code-btn">Получить код</button>
         
@@ -407,56 +403,17 @@ HTML_TEMPLATE = """
     </div>
 </div>
 
-<!-- Debug Info Block -->
-<div id="debug-info">Loading...</div>
-
 <script>
     // --- Инициализация Telegram WebApp ---
     const tg = window.Telegram.WebApp;
     
-    // Функция для обновления диагностической информации
-    function updateDebugInfo() {
-        const debugDiv = document.getElementById('debug-info');
-        if (debugDiv.style.display === 'none') return;
-        
-        const info = {
-            platform: tg.platform,
-            version: tg.version,
-            isExpanded: tg.isExpanded,
-            viewportHeight: tg.viewportHeight,
-            viewportStableHeight: tg.viewportStableHeight,
-            headerColor: tg.headerColor,
-            bgColor: tg.backgroundColor,
-            safeAreaTop: getComputedStyle(document.documentElement).getPropertyValue('--tg-safe-area-inset-top'),
-            cssSafeAreaTop: getComputedStyle(document.documentElement).getPropertyValue('--safe-area-inset-top')
-        };
-        debugDiv.innerText = JSON.stringify(info, null, 2);
-    }
-
-    // Сообщаем Телеграму, что приложение готово
     tg.ready();
-    
-    // Устанавливаем цвета ДО расширения, чтобы хедер слился с фоном
+    tg.expand();
     tg.setHeaderColor('#000000'); 
     tg.setBackgroundColor('#000000'); 
     
-    // Пробуем новый метод requestFullscreen (если доступен в версии API)
-    if (tg.requestFullscreen) {
-        tg.requestFullscreen();
-    } else {
-        // Fallback на старый метод
-        tg.expand();
-    }
-
-    // Слушаем изменения вьюпорта
-    tg.onEvent('viewportChanged', updateDebugInfo);
-    
-    // Получаем данные пользователя
     const user = tg.initDataUnsafe?.user;
     const telegramId = user?.id;
-
-    // Обновляем дебаг сразу
-    setTimeout(updateDebugInfo, 1000);
 
     // --- Логика интерфейса ---
     
@@ -468,8 +425,6 @@ HTML_TEMPLATE = """
     
     let currentSlide = 0;
     const totalSlides = 4;
-    let touchStartX = 0;
-    let touchEndX = 0;
 
     // Переход от Splash к Promo
     setTimeout(() => {
@@ -477,23 +432,18 @@ HTML_TEMPLATE = """
         promoSlider.style.display = 'block';
     }, 4000); 
 
-    // Свайпы для промо
-    promoSlider.addEventListener('touchstart', e => {
-        touchStartX = e.changedTouches[0].screenX;
-    });
+    // Функции навигации по клику (невидимые зоны)
+    function nextSlide() {
+        if (currentSlide < totalSlides - 1) {
+            changeSlide(currentSlide + 1);
+        } else {
+            showFinalBanner();
+        }
+    }
 
-    promoSlider.addEventListener('touchend', e => {
-        touchEndX = e.changedTouches[0].screenX;
-        handleSwipe();
-    });
-
-    function handleSwipe() {
-        if (touchEndX < touchStartX - 50) {
-            if (currentSlide < totalSlides - 1) {
-                changeSlide(currentSlide + 1);
-            } else {
-                showFinalBanner();
-            }
+    function prevSlide() {
+        if (currentSlide > 0) {
+            changeSlide(currentSlide - 1);
         }
     }
 
@@ -509,10 +459,31 @@ HTML_TEMPLATE = """
         finalBanner.style.display = 'block';
     }
 
-    document.getElementById('start-btn-overlay').addEventListener('click', () => {
+    function showRegistration() {
         finalBanner.style.display = 'none';
         regForm.style.display = 'flex';
+    }
+
+    // Поддержка свайпов (как дополнительная опция)
+    let touchStartX = 0;
+    let touchEndX = 0;
+
+    promoSlider.addEventListener('touchstart', e => {
+        touchStartX = e.changedTouches[0].screenX;
     });
+
+    promoSlider.addEventListener('touchend', e => {
+        touchEndX = e.changedTouches[0].screenX;
+        handleSwipe();
+    });
+
+    function handleSwipe() {
+        if (touchEndX < touchStartX - 50) {
+            nextSlide(); // Свайп влево -> следующий слайд
+        } else if (touchEndX > touchStartX + 50) {
+            prevSlide(); // Свайп вправо -> предыдущий слайд
+        }
+    }
 
     // --- Логика регистрации ---
     
