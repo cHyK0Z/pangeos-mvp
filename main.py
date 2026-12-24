@@ -15,11 +15,10 @@ SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 CODE_RE = re.compile(r"^\d{6}$")
-OTP_TTL = 900          # код живёт 15 минут
-RESEND_COOLDOWN = 60   # пауза между отправками, секунд
-MAX_ATTEMPTS = 3       # попыток ввода одного кода
+OTP_TTL = 900
+RESEND_COOLDOWN = 60
+MAX_ATTEMPTS = 3
 
-# Память сервера о выданных кодах (сбрасывается при перезапуске Render)
 REG_STATE = {}
 
 class SendRequest(BaseModel):
@@ -85,14 +84,14 @@ async def verify_code(req: VerifyRequest):
     if status != 200 or "access_token" not in data:
         st["attempts"] += 1
         left = MAX_ATTEMPTS - st["attempts"]
-        raw = (data.get("msg") or data.get("error_description") or data.get("message") or "").lower()
-        if "expired" in raw:
+        raw = data.get("msg") or data.get("error_description") or data.get("message") or ""
+        low = raw.lower()
+        if "expired" in low:
             return JSONResponse(status_code=400, content={"detail": "Код устарел. Запросите новый", "attempts_left": left, "blocked": False, "expired": True})
         if left <= 0:
-            return JSONResponse(status_code=400, content={"detail": "Попытки исчерпаны. Запросите новый код", "attempts_left": 0, "blocked": True, "expired": False})
-        return JSONResponse(status_code=400, content={"detail": f"Неверный код. Осталось попыток: {left}", "attempts_left": left, "blocked": False, "expired": False})
+            return JSONResponse(status_code=400, content={"detail": "Попытки исчерпаны. Запросите новый код. Причина: " + (raw or "неизвестна"), "attempts_left": 0, "blocked": True, "expired": False})
+        return JSONResponse(status_code=400, content={"detail": f"Неверный код. Осталось попыток: {left}. Причина: " + (raw or "неизвестна"), "attempts_left": left, "blocked": False, "expired": False})
 
-    # Контроль в БД: запись аккаунта реально существует в Supabase
     token = data["access_token"]
     async with httpx.AsyncClient(timeout=20) as client:
         u = await client.get(f"{SUPABASE_URL}/auth/v1/user", headers=auth_headers(token))
@@ -136,16 +135,15 @@ HTML_TEMPLATE = """
         input { width: 100%; padding: 15px; margin: 10px 0; background: #222; border: 1px solid #444; color: white; border-radius: 8px; font-size: 16px; touch-action: manipulation; }
         button { width: 100%; padding: 15px; background: #4CAF50; color: white; border: none; border-radius: 8px; font-weight: bold; font-size: 16px; cursor: pointer; touch-action: manipulation; }
         button:disabled { background: #555; }
-        .error-msg { color: #ff5555; margin-top: 10px; text-align: center; min-height: 18px; }
+        .error-msg { color: #ff5555; margin-top: 10px; text-align: center; min-height: 18px; font-size: 14px; }
         #game-screen { z-index: 60; background: #1a1a1a; }
-
-        /* Новое: шаги регистрации и приветственный баннер */
         .reg-step { width: 100%; display: flex; flex-direction: column; align-items: center; }
         .hint { color: #8a8a8a; font-size: 13px; margin-top: 10px; text-align: center; }
         .attempts { color: #8a8a8a; font-size: 14px; margin-top: 4px; }
         .btn-secondary { background: #2b2b2b; color: #e0e0e0; border: 1px solid #444; margin-top: 10px; }
         .btn-secondary:disabled { background: #1d1d1d; color: #777; }
         .link-btn { margin-top: 14px; color: #8ab4ff; font-size: 14px; padding: 8px 12px; cursor: pointer; touch-action: manipulation; }
+        .build-tag { position: absolute; right: 10px; bottom: 8px; font-size: 10px; color: #555; }
         #welcome-screen { z-index: 65; background: radial-gradient(circle at 50% 30%, #14260f 0%, #000 70%); }
         .welcome-card { text-align: center; padding: 24px; }
         .welcome-title { color: #4CAF50; font-size: 22px; font-weight: bold; }
@@ -185,6 +183,7 @@ HTML_TEMPLATE = """
             <div class="hint">Код действует 15 минут</div>
         </div>
         <div id="msg" class="error-msg"></div>
+        <div class="build-tag">сборка 26.12 · 2</div>
     </div>
     <div id="welcome-screen" class="screen">
         <div class="welcome-card">
@@ -211,7 +210,6 @@ HTML_TEMPLATE = """
     }
     setTimeout(() => nextScreen('promo-slider'), 4000);
 
-    // Свайп: проверенная логика, без изменений
     let startX = 0, startY = 0, currentSlide = 0;
     const slides = document.querySelectorAll('#promo-slider .slide');
     const totalSlides = slides.length;
@@ -237,7 +235,6 @@ HTML_TEMPLATE = """
         }
     }, {passive: false});
 
-    // Регистрация: полный поток с контролем попыток
     let userEmail = "";
     let attemptsLeft = 3;
     let resendTimer = null;
@@ -365,7 +362,7 @@ HTML_TEMPLATE = """
 </script>
 
 <script>
-/* ВРЕМЕННАЯ ДИАГНОСТИКА. Ничего из существующего кода не меняет. */
+/* ВРЕМЕННАЯ ДИАГНОСТИКА. Тройной тап в левом верхнем углу. */
 (function () {
   var tg = window.Telegram && window.Telegram.WebApp;
   var box = document.createElement('div');
@@ -376,12 +373,13 @@ HTML_TEMPLATE = """
     var cs = getComputedStyle(document.documentElement);
     var vs = 'нет свойства';
     if (tg && tg.isVerticalSwipesEnabled !== undefined) {
-      vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ (окно будет ездить)' : 'ОТКЛЮЧЕНЫ (окно закреплено)';
+      vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     }
     var rows = [
+      row('BUILD', '26.12-2'),
+      row('url', location.href),
       row('platform', tg ? tg.platform : '?'),
       row('version', tg ? tg.version : '?'),
-      row('isExpanded', tg ? tg.isExpanded : '?'),
       row('isFullscreen', tg && tg.isFullscreen !== undefined ? tg.isFullscreen : 'нет свойства'),
       row('verticalSwipes', vs),
       row('viewportHeight', tg ? tg.viewportHeight : '?'),
@@ -389,8 +387,7 @@ HTML_TEMPLATE = """
       row('window.innerHeight', window.innerHeight),
       row('document.height', document.documentElement.scrollHeight),
       row('safeAreaTop', cs.getPropertyValue('--tg-safe-area-inset-top') || '0'),
-      row('contentSafeTop', cs.getPropertyValue('--tg-content-safe-area-inset-top') || '0'),
-      row('safeAreaBottom', cs.getPropertyValue('--tg-safe-area-inset-bottom') || '0')
+      row('contentSafeTop', cs.getPropertyValue('--tg-content-safe-area-inset-top') || '0')
     ];
     box.textContent = rows.join(String.fromCharCode(10));
   }
@@ -422,4 +419,11 @@ HTML_TEMPLATE = """
 
 @app.get("/", response_class=HTMLResponse)
 async def root():
-    return HTML_TEMPLATE
+    return HTMLResponse(
+        content=HTML_TEMPLATE,
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
+    )
