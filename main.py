@@ -1,6 +1,8 @@
 import os
+import re
+import time
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import httpx
@@ -11,34 +13,98 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
-class AuthRequest(BaseModel):
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+CODE_RE = re.compile(r"^\d{6}$")
+OTP_TTL = 900          # код живёт 15 минут
+RESEND_COOLDOWN = 60   # пауза между отправками, секунд
+MAX_ATTEMPTS = 3       # попыток ввода одного кода
+
+# Память сервера о выданных кодах (сбрасывается при перезапуске Render)
+REG_STATE = {}
+
+class SendRequest(BaseModel):
     email: str
-    code: str | None = None
+
+class VerifyRequest(BaseModel):
+    email: str
+    code: str
+
+def auth_headers(token: str | None = None):
+    return {
+        "apikey": SUPABASE_ANON_KEY,
+        "Authorization": f"Bearer {token or SUPABASE_ANON_KEY}",
+        "Content-Type": "application/json",
+    }
 
 async def supabase_post(endpoint: str, data: dict):
     url = f"{SUPABASE_URL}/auth/v1/{endpoint}"
-    headers = {
-        "apikey": SUPABASE_ANON_KEY,
-        "Authorization": f"Bearer {SUPABASE_ANON_KEY}",
-        "Content-Type": "application/json"
-    }
-    async with httpx.AsyncClient() as client:
-        resp = await client.post(url, json=data, headers=headers)
-        return resp.status_code, resp.json()
+    async with httpx.AsyncClient(timeout=20) as client:
+        resp = await client.post(url, json=data, headers=auth_headers())
+    try:
+        body = resp.json()
+    except Exception:
+        body = {}
+    return resp.status_code, body
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
 
 @app.post("/api/register/send")
-async def send_otp(req: AuthRequest):
-    status, data = await supabase_post("otp", {"email": req.email, "create_user": True})
-    if status == 200:
-        return {"status": "ok"}
-    raise HTTPException(status_code=400, detail=data.get("msg", "Ошибка отправки"))
+async def send_code(req: SendRequest):
+    email = req.email.lower().strip()
+    if not EMAIL_RE.match(email):
+        raise HTTPException(400, "Некорректный email")
+    now = time.time()
+    st = REG_STATE.get(email)
+    if st and now - st["sent_at"] < RESEND_COOLDOWN:
+        wait = int(RESEND_COOLDOWN - (now - st["sent_at"])) + 1
+        raise HTTPException(429, f"Повторная отправка возможна через {wait} с")
+    status, data = await supabase_post("otp", {"email": email, "create_user": True})
+    if status != 200:
+        msg = data.get("msg") or data.get("error_description") or data.get("message") or "Не удалось отправить код"
+        raise HTTPException(400, msg)
+    REG_STATE[email] = {"sent_at": now, "attempts": 0}
+    return {"status": "ok", "cooldown": RESEND_COOLDOWN, "expires_in": OTP_TTL, "attempts": MAX_ATTEMPTS}
 
 @app.post("/api/register/verify")
-async def verify_otp(req: AuthRequest):
-    status, data = await supabase_post("verify", {"email": req.email, "token": req.code, "type": "signup"})
-    if status == 200 and "access_token" in data:
-        return {"status": "ok", "access_token": data["access_token"]}
-    raise HTTPException(status_code=400, detail=data.get("msg", "Неверный код"))
+async def verify_code(req: VerifyRequest):
+    email = req.email.lower().strip()
+    code = req.code.strip()
+    if not CODE_RE.match(code):
+        return JSONResponse(status_code=400, content={"detail": "Код — это 6 цифр из письма", "attempts_left": MAX_ATTEMPTS, "blocked": False, "expired": False})
+    st = REG_STATE.get(email)
+    if not st:
+        return JSONResponse(status_code=400, content={"detail": "Сначала запросите код", "attempts_left": 0, "blocked": True, "expired": False})
+    if time.time() - st["sent_at"] > OTP_TTL:
+        return JSONResponse(status_code=400, content={"detail": "Код устарел. Запросите новый", "attempts_left": MAX_ATTEMPTS - st["attempts"], "blocked": False, "expired": True})
+    if st["attempts"] >= MAX_ATTEMPTS:
+        return JSONResponse(status_code=400, content={"detail": "Попытки исчерпаны. Запросите новый код", "attempts_left": 0, "blocked": True, "expired": False})
+
+    status, data = await supabase_post("verify", {"email": email, "token": code, "type": "email"})
+    if status != 200 or "access_token" not in data:
+        st["attempts"] += 1
+        left = MAX_ATTEMPTS - st["attempts"]
+        raw = (data.get("msg") or data.get("error_description") or data.get("message") or "").lower()
+        if "expired" in raw:
+            return JSONResponse(status_code=400, content={"detail": "Код устарел. Запросите новый", "attempts_left": left, "blocked": False, "expired": True})
+        if left <= 0:
+            return JSONResponse(status_code=400, content={"detail": "Попытки исчерпаны. Запросите новый код", "attempts_left": 0, "blocked": True, "expired": False})
+        return JSONResponse(status_code=400, content={"detail": f"Неверный код. Осталось попыток: {left}", "attempts_left": left, "blocked": False, "expired": False})
+
+    # Контроль в БД: запись аккаунта реально существует в Supabase
+    token = data["access_token"]
+    async with httpx.AsyncClient(timeout=20) as client:
+        u = await client.get(f"{SUPABASE_URL}/auth/v1/user", headers=auth_headers(token))
+    user = u.json() if u.status_code == 200 else {}
+    REG_STATE.pop(email, None)
+    return {
+        "status": "ok",
+        "user_id": user.get("id"),
+        "email": user.get("email", email),
+        "email_confirmed": bool(user.get("email_confirmed_at")),
+        "balance": 7000,
+    }
 
 HTML_TEMPLATE = """
 <!DOCTYPE html>
@@ -70,8 +136,21 @@ HTML_TEMPLATE = """
         input { width: 100%; padding: 15px; margin: 10px 0; background: #222; border: 1px solid #444; color: white; border-radius: 8px; font-size: 16px; touch-action: manipulation; }
         button { width: 100%; padding: 15px; background: #4CAF50; color: white; border: none; border-radius: 8px; font-weight: bold; font-size: 16px; cursor: pointer; touch-action: manipulation; }
         button:disabled { background: #555; }
-        .error-msg { color: #ff5555; margin-top: 10px; text-align: center; }
+        .error-msg { color: #ff5555; margin-top: 10px; text-align: center; min-height: 18px; }
         #game-screen { z-index: 60; background: #1a1a1a; }
+
+        /* Новое: шаги регистрации и приветственный баннер */
+        .reg-step { width: 100%; display: flex; flex-direction: column; align-items: center; }
+        .hint { color: #8a8a8a; font-size: 13px; margin-top: 10px; text-align: center; }
+        .attempts { color: #8a8a8a; font-size: 14px; margin-top: 4px; }
+        .btn-secondary { background: #2b2b2b; color: #e0e0e0; border: 1px solid #444; margin-top: 10px; }
+        .btn-secondary:disabled { background: #1d1d1d; color: #777; }
+        .link-btn { margin-top: 14px; color: #8ab4ff; font-size: 14px; padding: 8px 12px; cursor: pointer; touch-action: manipulation; }
+        #welcome-screen { z-index: 65; background: radial-gradient(circle at 50% 30%, #14260f 0%, #000 70%); }
+        .welcome-card { text-align: center; padding: 24px; }
+        .welcome-title { color: #4CAF50; font-size: 22px; font-weight: bold; }
+        .welcome-sum { font-size: 64px; font-weight: 800; color: #ffc94d; margin: 18px 0 6px; text-shadow: 0 0 24px rgba(255,201,77,0.35); }
+        .welcome-sub { color: #cfcfcf; font-size: 16px; }
     </style>
 </head>
 <body>
@@ -91,16 +170,31 @@ HTML_TEMPLATE = """
     </div>
     <div id="reg-form" class="screen">
         <h2>Регистрация</h2>
-        <input type="email" id="email" placeholder="Email">
-        <button id="btn-send" onclick="sendCode()">Получить код</button>
-        <div id="code-block" style="display:none; width:100%">
-            <input type="text" id="code" placeholder="Код из письма" maxlength="6">
-            <button id="btn-verify" onclick="verifyCode()">Войти</button>
+        <div id="email-step" class="reg-step">
+            <input type="email" id="email" placeholder="Email" autocomplete="email">
+            <button id="btn-send" onclick="sendCode(false)">Получить код</button>
+            <div class="hint">На email придёт одноразовый код из 6 цифр</div>
+        </div>
+        <div id="code-step" class="reg-step" style="display:none">
+            <div class="hint" id="code-sent-to"></div>
+            <input type="text" id="code" placeholder="Код из письма" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
+            <div class="attempts" id="attempts-line">Осталось попыток: 3</div>
+            <button id="btn-verify" onclick="verifyCode()">Подтвердить код</button>
+            <button id="btn-resend" class="btn-secondary" onclick="sendCode(true)" disabled>Отправить код повторно</button>
+            <div class="link-btn" onclick="changeEmail()">Изменить email</div>
+            <div class="hint">Код действует 15 минут</div>
         </div>
         <div id="msg" class="error-msg"></div>
     </div>
+    <div id="welcome-screen" class="screen">
+        <div class="welcome-card">
+            <div class="welcome-title">Регистрация завершена!</div>
+            <div class="welcome-sum" id="welcome-sum">7 000</div>
+            <div class="welcome-sub">монет зачислено на ваш баланс</div>
+        </div>
+    </div>
     <div id="game-screen" class="screen">
-        <h1>Главный экран</h1><p>Баланс: 7000</p>
+        <h1>Главный экран</h1><p id="game-balance">Баланс: 7000</p>
     </div>
 </div>
 
@@ -109,9 +203,6 @@ HTML_TEMPLATE = """
     tg.ready();
     if (tg.requestFullscreen) tg.requestFullscreen(); else tg.expand();
     tg.setHeaderColor('#000000'); tg.setBackgroundColor('#000000');
-
-    // ДОБАВЛЕНИЕ 1: официальный запрет родного вертикального жеста Telegram.
-    // Это и есть выключатель "смещения окна". Внутренний скролл страниц не затрагивает.
     if (tg.disableVerticalSwipes) { tg.disableVerticalSwipes(); }
 
     function nextScreen(id) {
@@ -146,41 +237,135 @@ HTML_TEMPLATE = """
         }
     }, {passive: false});
 
-    // Регистрация: без изменений
+    // Регистрация: полный поток с контролем попыток
     let userEmail = "";
-    async function sendCode() {
-        const email = document.getElementById('email').value;
-        if (!email) return document.getElementById('msg').innerText = "Введите email";
-        document.getElementById('btn-send').disabled = true;
+    let attemptsLeft = 3;
+    let resendTimer = null;
+    let resendLeft = 0;
+
+    const emailInput = document.getElementById('email');
+    const codeInput = document.getElementById('code');
+    const sendBtn = document.getElementById('btn-send');
+    const verifyBtn = document.getElementById('btn-verify');
+    const resendBtn = document.getElementById('btn-resend');
+    const emailStep = document.getElementById('email-step');
+    const codeStep = document.getElementById('code-step');
+    const attemptsLine = document.getElementById('attempts-line');
+    const sentTo = document.getElementById('code-sent-to');
+    const msg = document.getElementById('msg');
+
+    codeInput.addEventListener('input', () => {
+        codeInput.value = codeInput.value.replace(/[^0-9]/g, '');
+    });
+
+    function setMsg(text, ok) {
+        msg.textContent = text;
+        msg.style.color = ok ? '#4CAF50' : '#ff5555';
+    }
+    function updateAttempts() {
+        attemptsLine.textContent = 'Осталось попыток: ' + attemptsLeft;
+        attemptsLine.style.color = attemptsLeft <= 1 ? '#ff9800' : '#8a8a8a';
+    }
+    function startCooldown(sec) {
+        clearInterval(resendTimer);
+        resendLeft = sec;
+        resendBtn.disabled = true;
+        resendBtn.textContent = 'Новый код через ' + resendLeft + ' с';
+        resendTimer = setInterval(() => {
+            resendLeft--;
+            if (resendLeft <= 0) {
+                clearInterval(resendTimer);
+                resendBtn.disabled = false;
+                resendBtn.textContent = 'Отправить код повторно';
+            } else {
+                resendBtn.textContent = 'Новый код через ' + resendLeft + ' с';
+            }
+        }, 1000);
+    }
+
+    async function sendCode(isResend) {
+        const btn = isResend ? resendBtn : sendBtn;
+        const emailVal = (isResend ? userEmail : emailInput.value).trim();
+        if (!emailVal) { setMsg('Введите email', false); return; }
+        btn.disabled = true;
         try {
-            const res = await fetch('/api/register/send', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({email: email}) });
+            const res = await fetch('/api/register/send', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({email: emailVal})
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || 'Не удалось отправить код');
+            userEmail = emailVal;
+            attemptsLeft = data.attempts || 3;
+            updateAttempts();
+            verifyBtn.disabled = false;
+            codeInput.value = '';
+            emailStep.style.display = 'none';
+            codeStep.style.display = 'flex';
+            sentTo.textContent = 'Код отправлен на ' + userEmail;
+            setMsg(isResend ? 'Новый код отправлен' : 'Код отправлен. Проверьте почту', true);
+            startCooldown(data.cooldown || 60);
+            codeInput.focus();
+        } catch (e) {
+            setMsg(e.message, false);
+            btn.disabled = isResend ? resendLeft > 0 : false;
+        }
+    }
+
+    async function verifyCode() {
+        const code = codeInput.value;
+        if (code.length !== 6) { setMsg('Введите 6 цифр кода', false); return; }
+        verifyBtn.disabled = true;
+        try {
+            const res = await fetch('/api/register/verify', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({email: userEmail, code: code})
+            });
             const data = await res.json();
             if (res.ok) {
-                userEmail = email;
-                document.getElementById('code-block').style.display = 'block';
-                document.getElementById('btn-send').style.display = 'none';
-                document.getElementById('msg').innerText = "Код отправлен";
-                document.getElementById('msg').style.color = "#4CAF50";
-            } else throw new Error(data.detail);
-        } catch (e) { document.getElementById('msg').innerText = e.message; document.getElementById('btn-send').disabled = false; }
+                clearInterval(resendTimer);
+                showWelcome(data.balance);
+            } else {
+                attemptsLeft = (typeof data.attempts_left === 'number') ? data.attempts_left : attemptsLeft;
+                updateAttempts();
+                setMsg(data.detail || 'Ошибка проверки кода', false);
+                codeInput.value = '';
+                if (data.blocked || data.expired) {
+                    verifyBtn.disabled = true;
+                } else {
+                    verifyBtn.disabled = false;
+                    codeInput.focus();
+                }
+            }
+        } catch (e) {
+            setMsg('Ошибка связи. Попробуйте ещё раз', false);
+            verifyBtn.disabled = false;
+        }
     }
-    async function verifyCode() {
-        const code = document.getElementById('code').value;
-        if (code.length !== 6) return document.getElementById('msg').innerText = "Нужно 6 цифр";
-        document.getElementById('btn-verify').disabled = true;
-        try {
-            const res = await fetch('/api/register/verify', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({email: userEmail, code: code}) });
-            const data = await res.json();
-            if (res.ok) nextScreen('game-screen');
-            else throw new Error(data.detail);
-        } catch (e) { document.getElementById('msg').innerText = e.message; document.getElementById('code').value = ''; document.getElementById('btn-verify').disabled = false; }
+
+    function changeEmail() {
+        clearInterval(resendTimer);
+        resendLeft = 0;
+        resendBtn.disabled = false;
+        resendBtn.textContent = 'Отправить код повторно';
+        codeStep.style.display = 'none';
+        emailStep.style.display = 'flex';
+        emailInput.value = userEmail;
+        sendBtn.disabled = false;
+        codeInput.value = '';
+        setMsg('', true);
+    }
+
+    function showWelcome(balance) {
+        document.getElementById('welcome-sum').textContent = Number(balance).toLocaleString('ru-RU');
+        document.getElementById('game-balance').textContent = 'Баланс: ' + balance;
+        nextScreen('welcome-screen');
+        setTimeout(() => nextScreen('game-screen'), 5000);
     }
 </script>
 
 <script>
-/* ДОБАВЛЕНИЕ 2: временная диагностическая панель. Невидима по умолчанию.
-   Тройной быстрый тап в левом верхнем углу показывает/скрывает цифры.
-   Ничего из существующего кода не меняет, касания не перехватывает. */
+/* ВРЕМЕННАЯ ДИАГНОСТИКА. Ничего из существующего кода не меняет. */
 (function () {
   var tg = window.Telegram && window.Telegram.WebApp;
   var box = document.createElement('div');
