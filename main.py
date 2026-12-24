@@ -85,8 +85,7 @@ async def verify_code(req: VerifyRequest):
         st["attempts"] += 1
         left = MAX_ATTEMPTS - st["attempts"]
         raw = data.get("msg") or data.get("error_description") or data.get("message") or ""
-        low = raw.lower()
-        if "expired" in low:
+        if "expired" in raw.lower():
             return JSONResponse(status_code=400, content={"detail": "Код устарел. Запросите новый", "attempts_left": left, "blocked": False, "expired": True})
         if left <= 0:
             return JSONResponse(status_code=400, content={"detail": "Попытки исчерпаны. Запросите новый код. Причина: " + (raw or "неизвестна"), "attempts_left": 0, "blocked": True, "expired": False})
@@ -129,14 +128,26 @@ HTML_TEMPLATE = """
         .slide.active { transform: translateX(0); pointer-events: auto; z-index: 2; }
         .slide.prev { transform: translateX(-100%); z-index: 1; }
         .slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
-        #final-banner { z-index: 80; background: linear-gradient(45deg, #111, #333); }
-        .tap-zone { position: absolute; bottom: 10%; left: 10%; width: 80%; height: 60px; }
+        .slide-fallback { background: radial-gradient(circle at 50% 35%, #10240c 0%, #000 75%); }
+        .slide-fallback::after { content: attr(data-num); position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 96px; font-weight: 800; color: #ffc94d; opacity: .8; }
+        .promo-dots { position: absolute; bottom: 5%; left: 0; width: 100%; display: flex; justify-content: center; gap: 8px; z-index: 5; pointer-events: none; }
+        .dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.25); transition: background .3s, transform .3s; }
+        .dot.active { background: #ffc94d; transform: scale(1.3); }
+        .promo-hint { position: absolute; bottom: 9%; left: 0; width: 100%; text-align: center; color: rgba(255,255,255,.55); font-size: 13px; z-index: 5; pointer-events: none; transition: opacity .5s; }
+
+        #final-banner { z-index: 80; background: radial-gradient(circle at 50% 28%, #14260f 0%, #050505 70%); cursor: pointer; }
+        .banner-eyebrow { color: #7ed957; letter-spacing: .35em; font-size: 11px; text-transform: uppercase; margin-bottom: 14px; }
+        .banner-title { font-size: 56px; font-weight: 800; color: #ffc94d; text-shadow: 0 0 32px rgba(255,201,77,.4); letter-spacing: .02em; }
+        .banner-sub { color: #cfcfcf; font-size: 15px; margin-top: 10px; text-align: center; padding: 0 32px; }
+        .banner-bonus { margin-top: 26px; padding: 8px 18px; border: 1px solid rgba(126,217,87,.5); border-radius: 999px; color: #7ed957; font-size: 14px; font-weight: bold; background: rgba(126,217,87,.08); }
+        .banner-btn { margin-top: 22px; width: auto; padding: 16px 34px; background: linear-gradient(135deg, #ffc94d, #ff9d2e); color: #1a1206; font-size: 17px; font-weight: 800; border-radius: 14px; box-shadow: 0 8px 28px rgba(255,157,46,.35); }
+        .banner-btn:active { transform: scale(.97); }
+
         #reg-form { z-index: 70; background: #111; padding: 20px; }
         input { width: 100%; padding: 15px; margin: 10px 0; background: #222; border: 1px solid #444; color: white; border-radius: 8px; font-size: 16px; touch-action: manipulation; }
         button { width: 100%; padding: 15px; background: #4CAF50; color: white; border: none; border-radius: 8px; font-weight: bold; font-size: 16px; cursor: pointer; touch-action: manipulation; }
         button:disabled { background: #555; }
         .error-msg { color: #ff5555; margin-top: 10px; text-align: center; min-height: 18px; font-size: 14px; }
-        #game-screen { z-index: 60; background: #1a1a1a; }
         .reg-step { width: 100%; display: flex; flex-direction: column; align-items: center; }
         .hint { color: #8a8a8a; font-size: 13px; margin-top: 10px; text-align: center; }
         .attempts { color: #8a8a8a; font-size: 14px; margin-top: 4px; }
@@ -144,11 +155,41 @@ HTML_TEMPLATE = """
         .btn-secondary:disabled { background: #1d1d1d; color: #777; }
         .link-btn { margin-top: 14px; color: #8ab4ff; font-size: 14px; padding: 8px 12px; cursor: pointer; touch-action: manipulation; }
         .build-tag { position: absolute; right: 10px; bottom: 8px; font-size: 10px; color: #555; }
-        #welcome-screen { z-index: 65; background: radial-gradient(circle at 50% 30%, #14260f 0%, #000 70%); }
-        .welcome-card { text-align: center; padding: 24px; }
-        .welcome-title { color: #4CAF50; font-size: 22px; font-weight: bold; }
-        .welcome-sum { font-size: 64px; font-weight: 800; color: #ffc94d; margin: 18px 0 6px; text-shadow: 0 0 24px rgba(255,201,77,0.35); }
-        .welcome-sub { color: #cfcfcf; font-size: 16px; }
+
+        /* Приветственный баннер: живой момент зачисления */
+        #welcome-screen { z-index: 65; background: radial-gradient(circle at 50% 30%, #14260f 0%, #000 72%); cursor: pointer; overflow: hidden; }
+        .w-aurora { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; filter: blur(60px); opacity: .35; pointer-events: none; }
+        .w-aurora.a1 { background: radial-gradient(circle, rgba(126,217,87,.5), transparent 60%); top: -30vmax; left: -20vmax; animation: drift1 9s ease-in-out infinite alternate; }
+        .w-aurora.a2 { background: radial-gradient(circle, rgba(255,157,46,.4), transparent 60%); bottom: -35vmax; right: -25vmax; animation: drift2 11s ease-in-out infinite alternate; }
+        @keyframes drift1 { from { transform: translate(0,0) scale(1); } to { transform: translate(8vmax,6vmax) scale(1.15); } }
+        @keyframes drift2 { from { transform: translate(0,0) scale(1.1); } to { transform: translate(-7vmax,-5vmax) scale(.95); } }
+        .w-coins { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+        .w-coin { position: absolute; top: -12%; background: url('/static/coin_icon.png') center/contain no-repeat, radial-gradient(circle at 35% 30%, #ffe9a8, #ffc94d 55%, #b8791a); border-radius: 50%; box-shadow: 0 0 14px rgba(255,201,77,.55); animation: coinFall linear forwards; }
+        @keyframes coinFall {
+            0% { transform: translateY(0) rotate(0deg); opacity: 0; }
+            8% { opacity: 1; }
+            100% { transform: translateY(125vh) rotate(720deg); opacity: .9; }
+        }
+        .welcome-card { position: relative; text-align: center; padding: 24px; z-index: 2; }
+        .w-eyebrow { color: #7ed957; letter-spacing: .3em; font-size: 11px; text-transform: uppercase; }
+        .w-sum { font-size: 76px; font-weight: 800; margin: 14px 0 4px; background: linear-gradient(180deg, #ffe9a8, #ffc94d 45%, #ff9d2e); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: 0 0 44px rgba(255,201,77,.35); font-variant-numeric: tabular-nums; }
+        .w-sub { color: #e6e6e6; font-size: 16px; }
+        .w-chips { display: flex; gap: 10px; justify-content: center; margin-top: 22px; flex-wrap: wrap; }
+        .chip { padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: bold; border: 1px solid rgba(126,217,87,.45); color: #7ed957; background: rgba(126,217,87,.08); }
+        .chip-gold { border-color: rgba(255,201,77,.5); color: #ffc94d; background: rgba(255,201,77,.08); }
+        .w-progress { width: 180px; height: 3px; margin: 26px auto 0; background: rgba(255,255,255,.12); border-radius: 2px; overflow: hidden; }
+        .w-progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #7ed957, #ffc94d); }
+        .w-hint { margin-top: 12px; color: #666; font-size: 12px; }
+        @media (prefers-reduced-motion: reduce) {
+            .w-aurora, .w-coin { animation: none; }
+        }
+
+        #game-screen { z-index: 60; background: radial-gradient(circle at 50% 20%, #101c0c 0%, #0a0a0a 70%); }
+        .hub-card { text-align: center; padding: 34px 46px; border: 1px solid rgba(255,201,77,.35); border-radius: 20px; background: rgba(255,201,77,.06); box-shadow: 0 0 40px rgba(255,201,77,.12); }
+        .hub-label { color: #8a8a8a; font-size: 12px; letter-spacing: .3em; text-transform: uppercase; }
+        .hub-sum { font-size: 56px; font-weight: 800; color: #ffc94d; margin: 8px 0 2px; font-variant-numeric: tabular-nums; }
+        .hub-sub { color: #cfcfcf; font-size: 14px; }
+        .hub-note { margin-top: 26px; color: #666; font-size: 12px; text-align: center; padding: 0 30px; }
     </style>
 </head>
 <body>
@@ -161,10 +202,15 @@ HTML_TEMPLATE = """
         <div class="slide"><img src="/static/promo_02.webp"></div>
         <div class="slide"><img src="/static/promo_03.webp"></div>
         <div class="slide"><img src="/static/promo_04.webp"></div>
+        <div class="promo-hint" id="promo-hint">свайп влево →</div>
+        <div class="promo-dots" id="promo-dots"><span class="dot active"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
     </div>
-    <div id="final-banner" class="screen">
-        <h2>PanGeos</h2>
-        <div class="tap-zone" onclick="nextScreen('reg-form')"></div>
+    <div id="final-banner" class="screen" onclick="nextScreen('reg-form')">
+        <div class="banner-eyebrow">экономический симулятор</div>
+        <h1 class="banner-title">PanGeos</h1>
+        <div class="banner-sub">Ваш стартовый капитал уже ждёт внутри</div>
+        <div class="banner-bonus">+1000 монет за вход</div>
+        <button class="banner-btn" onclick="nextScreen('reg-form')">Вот нежданчик... вступаю!</button>
     </div>
     <div id="reg-form" class="screen">
         <h2>Регистрация</h2>
@@ -183,17 +229,31 @@ HTML_TEMPLATE = """
             <div class="hint">Код действует 15 минут</div>
         </div>
         <div id="msg" class="error-msg"></div>
-        <div class="build-tag">сборка 26.12 · 2</div>
+        <div class="build-tag">сборка 26.12 · 4</div>
     </div>
-    <div id="welcome-screen" class="screen">
+    <div id="welcome-screen" class="screen" onclick="skipWelcome()">
+        <div class="w-aurora a1"></div>
+        <div class="w-aurora a2"></div>
+        <div class="w-coins" id="w-coins"></div>
         <div class="welcome-card">
-            <div class="welcome-title">Регистрация завершена!</div>
-            <div class="welcome-sum" id="welcome-sum">7 000</div>
-            <div class="welcome-sub">монет зачислено на ваш баланс</div>
+            <div class="w-eyebrow">добро пожаловать в PanGeos</div>
+            <div class="w-sum" id="welcome-sum">0</div>
+            <div class="w-sub">монет зачислено на ваш баланс</div>
+            <div class="w-chips">
+                <span class="chip">4 промо × 1500</span>
+                <span class="chip chip-gold">+1000 за вход</span>
+            </div>
+            <div class="w-progress"><div class="w-progress-fill" id="w-progress-fill"></div></div>
+            <div class="w-hint">нажмите, чтобы продолжить</div>
         </div>
     </div>
     <div id="game-screen" class="screen">
-        <h1>Главный экран</h1><p id="game-balance">Баланс: 7000</p>
+        <div class="hub-card">
+            <div class="hub-label">ваш баланс</div>
+            <div class="hub-sum" id="game-balance">7 000</div>
+            <div class="hub-sub">монет</div>
+        </div>
+        <div class="hub-note">Главная страница: разделы подключаются следующим шагом</div>
     </div>
 </div>
 
@@ -208,7 +268,33 @@ HTML_TEMPLATE = """
         document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
         document.getElementById(id).classList.add('active');
     }
-    setTimeout(() => nextScreen('promo-slider'), 4000);
+
+    let splashDone = false;
+    function leaveSplash() {
+        if (splashDone) return;
+        splashDone = true;
+        nextScreen('promo-slider');
+    }
+    const splashVideo = document.getElementById('splash-video');
+    splashVideo.addEventListener('ended', leaveSplash);
+    splashVideo.addEventListener('error', leaveSplash);
+    document.getElementById('splash-screen').addEventListener('click', leaveSplash);
+    setTimeout(leaveSplash, 4000);
+
+    document.querySelectorAll('.slide img').forEach((img, i) => {
+        img.addEventListener('error', () => {
+            img.style.display = 'none';
+            img.parentElement.classList.add('slide-fallback');
+            img.parentElement.setAttribute('data-num', '0' + (i + 1));
+        });
+    });
+
+    const dots = document.querySelectorAll('#promo-dots .dot');
+    const promoHint = document.getElementById('promo-hint');
+    function updateDots() {
+        dots.forEach((d, i) => d.classList.toggle('active', i === currentSlide));
+        if (currentSlide > 0) promoHint.style.opacity = '0';
+    }
 
     let startX = 0, startY = 0, currentSlide = 0;
     const slides = document.querySelectorAll('#promo-slider .slide');
@@ -229,6 +315,7 @@ HTML_TEMPLATE = """
                 slides[currentSlide].classList.add('prev');
                 currentSlide++;
                 slides[currentSlide].classList.add('active');
+                updateDots();
             } else {
                 nextScreen('final-banner');
             }
@@ -353,11 +440,70 @@ HTML_TEMPLATE = """
         setMsg('', true);
     }
 
+    // Приветственный баннер: подсчёт суммы, дождь монет, 5 секунд или тап
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let welcomeBalance = 7000;
+    let welcomeTimer = null;
+    let welcomeRaf = null;
+    let welcomeActive = false;
+    const coinsBox = document.getElementById('w-coins');
+    const welcomeSum = document.getElementById('welcome-sum');
+    const progressFill = document.getElementById('w-progress-fill');
+
+    function spawnCoins() {
+        coinsBox.innerHTML = '';
+        if (reduceMotion) return;
+        for (let i = 0; i < 16; i++) {
+            const c = document.createElement('span');
+            c.className = 'w-coin';
+            const size = 18 + Math.round(Math.random() * 26);
+            c.style.width = size + 'px';
+            c.style.height = size + 'px';
+            c.style.left = (4 + Math.random() * 92) + '%';
+            c.style.animationDuration = (2.6 + Math.random() * 2.4) + 's';
+            c.style.animationDelay = (Math.random() * 1.6) + 's';
+            coinsBox.appendChild(c);
+        }
+    }
+    function countUp(target) {
+        if (welcomeRaf) cancelAnimationFrame(welcomeRaf);
+        if (reduceMotion) { welcomeSum.textContent = Number(target).toLocaleString('ru-RU'); return; }
+        const t0 = performance.now();
+        const dur = 1300;
+        function tick(now) {
+            const p = Math.min(1, (now - t0) / dur);
+            const eased = 1 - Math.pow(1 - p, 3);
+            welcomeSum.textContent = Math.round(target * eased).toLocaleString('ru-RU');
+            if (p < 1) welcomeRaf = requestAnimationFrame(tick);
+        }
+        welcomeRaf = requestAnimationFrame(tick);
+    }
+    function leaveWelcome() {
+        welcomeActive = false;
+        clearTimeout(welcomeTimer);
+        if (welcomeRaf) cancelAnimationFrame(welcomeRaf);
+        coinsBox.innerHTML = '';
+        welcomeSum.textContent = Number(welcomeBalance).toLocaleString('ru-RU');
+        nextScreen('game-screen');
+    }
+    function skipWelcome() {
+        if (!welcomeActive) return;
+        leaveWelcome();
+    }
     function showWelcome(balance) {
-        document.getElementById('welcome-sum').textContent = Number(balance).toLocaleString('ru-RU');
-        document.getElementById('game-balance').textContent = 'Баланс: ' + balance;
+        welcomeBalance = balance;
+        document.getElementById('game-balance').textContent = Number(balance).toLocaleString('ru-RU');
         nextScreen('welcome-screen');
-        setTimeout(() => nextScreen('game-screen'), 5000);
+        welcomeActive = true;
+        spawnCoins();
+        countUp(balance);
+        progressFill.style.transition = 'none';
+        progressFill.style.width = '0%';
+        void progressFill.offsetWidth;
+        progressFill.style.transition = 'width 5s linear';
+        progressFill.style.width = '100%';
+        clearTimeout(welcomeTimer);
+        welcomeTimer = setTimeout(leaveWelcome, 5000);
     }
 </script>
 
@@ -376,7 +522,7 @@ HTML_TEMPLATE = """
       vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     }
     var rows = [
-      row('BUILD', '26.12-2'),
+      row('BUILD', '26.12-4'),
       row('url', location.href),
       row('platform', tg ? tg.platform : '?'),
       row('version', tg ? tg.version : '?'),
