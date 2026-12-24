@@ -211,8 +211,7 @@ async def register_verify(request: Request):
 
 @app.get("/", response_class=HTMLResponse)
 async def root():
-    html = """
-<!DOCTYPE html>
+    html_content = """<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
@@ -221,38 +220,77 @@ async def root():
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-        
-        html, body { 
-            width: 100%; height: 100%; 
-            overflow: hidden; background: #000; color: #fff; 
-            font-family: system-ui, sans-serif; position: relative;
-        }
-        
-        .screen { 
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
-            display: none; align-items: center; justify-content: center;
-        }
+        html, body { width: 100%; height: 100%; overflow: hidden; background: #000; color: #fff; font-family: system-ui, sans-serif; position: relative; }
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; align-items: center; justify-content: center; }
         .screen.active { display: flex; }
-        
         #splash video { width: 100%; height: 100%; object-fit: cover; }
-        
-        .slide { 
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
-            overflow: hidden; background: #000;
+        .slide { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+        .slide-img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
+        .tap-zone { position: absolute; bottom: 5%; right: 5%; width: 20vw; height: 15vh; z-index: 20; cursor: pointer; }
+        #reg-form { width: 90%; max-width: 360px; padding: 24px; background: rgba(20,20,20,0.95); border-radius: 16px; border: 1px solid #333; text-align: center; z-index: 30; position: relative; }
+        input { width: 100%; padding: 12px; margin-bottom: 12px; background: #1a1a1a; border: 1px solid #444; border-radius: 8px; color: #fff; font-size: 16px; outline: none; }
+        button { width: 100%; padding: 12px; background: #00FF66; color: #000; border: none; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer; }
+        button:disabled { background: #333; color: #666; }
+        .err { color: #ff4444; font-size: 14px; margin-top: 8px; min-height: 20px; }
+        .fade-in { animation: fadeIn 0.4s ease forwards; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+    <div id="splash" class="screen active"><video autoplay muted playsinline><source src="/static/splash_logo.webm" type="video/webm"></video></div>
+    <div id="promos" class="screen">
+        <div class="slide fade-in"><img class="slide-img" src="/static/promo_01.webp"><div class="tap-zone" onclick="nextSlide()"></div></div>
+        <div class="slide fade-in" style="display:none;"><img class="slide-img" src="/static/promo_02.webp"><div class="tap-zone" onclick="nextSlide()"></div></div>
+        <div class="slide fade-in" style="display:none;"><img class="slide-img" src="/static/promo_03.webp"><div class="tap-zone" onclick="nextSlide()"></div></div>
+        <div class="slide fade-in" style="display:none;"><img class="slide-img" src="/static/promo_04.webp"><div class="tap-zone" onclick="showReg()"></div></div>
+    </div>
+    <div id="reg" class="screen">
+        <div id="reg-form" class="fade-in">
+            <h2 style="margin-bottom:16px;font-size:20px;">Добро пожаловать</h2>
+            <input type="email" id="email" placeholder="Email">
+            <input type="text" id="code" placeholder="Код" maxlength="6" style="display:none;">
+            <button id="btn" onclick="handle()">Получить код</button>
+            <div class="err" id="err"></div>
+        </div>
+    </div>
+<script>
+    const tg = window.Telegram.WebApp;
+    tg.setHeaderColor('#000000');
+    tg.setBackgroundColor('#000000');
+    tg.expand();
+    tg.ready();
+    let cur = 0;
+    const slides = document.querySelectorAll('.slide');
+    setTimeout(() => { document.getElementById('splash').classList.remove('active'); document.getElementById('promos').classList.add('active'); }, 4000);
+    function nextSlide() { if (cur < slides.length - 1) { slides[cur].style.display = 'none'; cur++; slides[cur].style.display = 'block'; slides[cur].classList.remove('fade-in'); void slides[cur].offsetWidth; slides[cur].classList.add('fade-in'); } }
+    function showReg() { document.getElementById('promos').classList.remove('active'); document.getElementById('reg').classList.add('active'); }
+    let startX = 0;
+    document.addEventListener('touchstart', e => startX = e.changedTouches[0].screenX);
+    document.addEventListener('touchend', e => { if (startX - e.changedTouches[0].screenX > 50 && document.getElementById('promos').classList.contains('active')) { if (cur < slides.length - 1) nextSlide(); else showReg(); } });
+    let step = 'email';
+    async function handle() {
+        const btn = document.getElementById('btn'); const err = document.getElementById('err'); const emInp = document.getElementById('email'); const cdInp = document.getElementById('code');
+        err.textContent = ''; btn.disabled = true;
+        if (step === 'email') {
+            const em = emInp.value.trim(); if (!em.includes('@')) { err.textContent = 'Введите email'; btn.disabled = false; return; }
+            try { const r = await fetch('/api/register/send', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({initData:tg.initData, email:em}) }); const d = await r.json(); if (r.ok) { step='code'; emInp.style.display='none'; cdInp.style.display='block'; cdInp.focus(); btn.textContent='Войти'; } else err.textContent = d.detail || 'Ошибка'; } catch(e) { err.textContent = 'Сеть'; }
+        } else {
+            const cd = cdInp.value.trim(); const em = emInp.value.trim(); if (cd.length < 4) { err.textContent = 'Введите код'; btn.disabled = false; return; }
+            try { const r = await fetch('/api/register/verify', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({initData:tg.initData, email:em, code:cd}) }); const d = await r.json(); if (r.ok && d.balance !== undefined) { alert('Успех! Баланс: '+d.balance); tg.close(); } else err.textContent = d.detail || 'Неверный код'; } catch(e) { err.textContent = 'Сеть'; }
         }
-        
-        .slide-img {
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
-            object-fit: cover; object-position: center;
-            display: block;
-        }
-        
-        .tap-zone { 
-            position: absolute; bottom: 5%; right: 5%; 
-            width: 20vw; height: 15vh; z-index: 20; cursor: pointer;
-        }
-        
-        #reg-form { 
-            width: 90%; max-width: 360px; padding: 24px; 
-            background: rgba(20,20,20,0.95); border-radius: 16px; 
-            border: 1
+        btn.disabled = false;
+    }
+</script>
+</body>
+</html>"""
+    return HTMLResponse(content=html_content)
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", 8000)))
