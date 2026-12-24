@@ -1,10 +1,44 @@
 import os
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+import httpx
 
 app = FastAPI()
 app.mount("/static", StaticFiles(directory="static"), name="static")
+
+SUPABASE_URL = os.environ["SUPABASE_URL"]
+SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
+
+class AuthRequest(BaseModel):
+    email: str
+    code: str | None = None
+
+async def supabase_post(endpoint: str, data: dict):
+    url = f"{SUPABASE_URL}/auth/v1/{endpoint}"
+    headers = {
+        "apikey": SUPABASE_ANON_KEY,
+        "Authorization": f"Bearer {SUPABASE_ANON_KEY}",
+        "Content-Type": "application/json"
+    }
+    async with httpx.AsyncClient() as client:
+        resp = await client.post(url, json=data, headers=headers)
+        return resp.status_code, resp.json()
+
+@app.post("/api/register/send")
+async def send_otp(req: AuthRequest):
+    status, data = await supabase_post("otp", {"email": req.email, "create_user": True})
+    if status == 200:
+        return {"status": "ok"}
+    raise HTTPException(status_code=400, detail=data.get("msg", "Ошибка отправки"))
+
+@app.post("/api/register/verify")
+async def verify_otp(req: AuthRequest):
+    status, data = await supabase_post("verify", {"email": req.email, "token": req.code, "type": "signup"})
+    if status == 200 and "access_token" in data:
+        return {"status": "ok", "access_token": data["access_token"]}
+    raise HTTPException(status_code=400, detail=data.get("msg", "Неверный код"))
 
 HTML_TEMPLATE = """
 <!DOCTYPE html>
@@ -21,24 +55,17 @@ HTML_TEMPLATE = """
             margin: 0;
             padding: 0;
             -webkit-tap-highlight-color: transparent;
-        }
-
-        :root {
-            /* Используем переменные Telegram для безопасных зон */
-            --tg-safe-area-top: var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px));
-            --tg-safe-area-bottom: var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
-            --tg-viewport-height: var(--tg-viewport-stable-height, 100vh);
+            user-select: none;
         }
 
         body, html {
             width: 100%;
-            /* Высота равна стабильной высоте вьюпорта Telegram */
-            height: var(--tg-viewport-height);
+            height: 100%;
             background-color: #000000;
             color: white;
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-            overflow: hidden; /* Блокируем скролл всей страницы */
-            position: fixed; /* Фиксируем body */
+            overflow: hidden; /* Блокируем скролл */
+            position: fixed; /* Фиксируем позицию */
             top: 0;
             left: 0;
         }
@@ -48,12 +75,8 @@ HTML_TEMPLATE = """
             width: 100%;
             height: 100%;
             position: relative;
-            /* Отступ сверху равен безопасной зоне Telegram */
-            padding-top: var(--tg-safe-area-top);
-            padding-bottom: var(--tg-safe-area-bottom);
-            display: flex;
-            flex-direction: column;
             background: #000;
+            /* Убрали padding-top, так как дизайн уже учтен */
         }
 
         /* Сплеш экран */
@@ -76,7 +99,7 @@ HTML_TEMPLATE = """
             object-fit: cover;
         }
         
-        /* Заглушка для остального контента, чтобы проверить хедер */
+        /* Заглушка для остального контента */
         .content-placeholder {
             display: flex;
             justify-content: center;
@@ -109,12 +132,18 @@ HTML_TEMPLATE = """
     // Сообщаем Телеграму, что приложение готово
     tg.ready();
     
-    // Разворачиваем на весь экран
-    tg.expand();
-    
-    // Устанавливаем цвета, чтобы хедер сливался с фоном
+    // Устанавливаем цвета, чтобы хедер сливался с фоном (на случай, если Fullscreen не сработает мгновенно)
     tg.setHeaderColor('#000000'); 
     tg.setBackgroundColor('#000000'); 
+
+    // ГЛАВНОЕ ИСПРАВЛЕНИЕ:
+    // Пытаемся запросить полноэкранный режим. Это должно убрать нативную шапку Telegram.
+    if (tg.requestFullscreen) {
+        tg.requestFullscreen();
+    } else {
+        // Fallback на старый метод, если новый недоступен
+        tg.expand();
+    }
 
 </script>
 </body>
