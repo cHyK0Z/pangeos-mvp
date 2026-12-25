@@ -13,7 +13,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
-BUILD = "26.12-14"
+BUILD = "26.12-15"
 
 PROMO_BONUS = 1500
 PROMO_COUNT = 4
@@ -147,7 +147,7 @@ HTML_TEMPLATE = """
             font-size: 11px; color: #c9c9c9; background: rgba(0,0,0,.62); border: 1px solid rgba(255,255,255,.14);
             padding: 4px 9px; border-radius: 999px; pointer-events: none; letter-spacing: .05em; }
 
-        :root { --ind: 255,255,255; --pz-l: 36.4%; --pz-t: 49.3%; --pz-w: 27.2%; --pz-h: 3.9%; }
+        :root { --ind: 255,255,255; --pz-l: 39.5%; --pz-t: 85.7%; --pz-w: 21%; --pz-h: 2.9%; }
         .dots { display: flex; gap: 7px; justify-content: center; align-items: center;
             padding: 8px 13px; border-radius: 999px;
             background: linear-gradient(180deg, rgba(var(--ind),.14), rgba(var(--ind),.06)), rgba(18,18,18,.55);
@@ -173,7 +173,6 @@ HTML_TEMPLATE = """
         #splash-screen { z-index: 100; background: #000; }
         video { width: 100%; height: 100%; object-fit: cover; }
 
-        /* Промо-лента: 4 промо + финальный баннер пятым слайдом, единая плёнка */
         #promo-slider { z-index: 90; position: relative; width: 100%; height: 100%; touch-action: pan-x; overflow: hidden; }
         #promo-track { position: absolute; inset: 0; will-change: transform; }
         .slide { position: absolute; top: 0; width: 100%; height: 100%; overflow: hidden; box-shadow: -18px 0 44px rgba(0,0,0,.6); background: #000; }
@@ -287,7 +286,6 @@ HTML_TEMPLATE = """
         .temp-pill:active { transform: scale(.96); }
         .temp-pill.balance { color: #ffc94d; border-color: rgba(255,201,77,.45); cursor: default; font-variant-numeric: tabular-nums; }
 
-        /* Калибровка зоны +1500: живые ползунки,预览 рамка, экспорт конфига */
         #cal-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 99996; display: none;
             background: rgba(10,10,10,.96); border-top: 1px solid rgba(14,244,38,.4);
             padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px));
@@ -431,7 +429,7 @@ HTML_TEMPLATE = """
         <div class="sec-dots"><div class="dots dots-clickable" id="nw-dots"></div></div>
     </div>
 </div>
-<div class="global-build">сборка 26.12 · 14</div>
+<div class="global-build">сборка 26.12 · 15</div>
 <div id="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button id="toast-undo" onclick="undoLast()" style="display:none">Отменить</button></div>
 
 <div id="cal-panel">
@@ -507,8 +505,6 @@ HTML_TEMPLATE = """
         });
     });
 
-    /* Движок ленты: палец 1:1, автозавершение 80%, магнит к краям.
-       Последний слайд не листается дальше: возврат к краю. */
     function createSwipeTrack(opts) {
         const container = opts.container, track = opts.track;
         const slides = Array.prototype.slice.call(track.children);
@@ -610,11 +606,11 @@ HTML_TEMPLATE = """
         }
     });
 
-    /* Системные цифры: +1500 на промо и 7000 на завершении */
+    /* Системные цифры: +1500 на промо (зона по эскизу, низ-центр) и 7000 на завершении */
     let promoBonus = 1500;
-    const DEFAULT_ZONE = { l: 36.4, t: 49.3, w: 27.2, h: 3.9 };
+    const DEFAULT_ZONE = { l: 39.5, t: 85.7, w: 21.0, h: 2.9 };
     let zone = Object.assign({}, DEFAULT_ZONE);
-    try { const z = JSON.parse(localStorage.getItem('pangeos_promo_zone')); if (z && typeof z.l === 'number') zone = z; } catch (e) {}
+    try { const z = JSON.parse(localStorage.getItem('pangeos_promo_zone_v2')); if (z && typeof z.l === 'number') zone = z; } catch (e) {}
     function applyZone() {
         const r = document.documentElement.style;
         r.setProperty('--pz-l', zone.l + '%');
@@ -654,7 +650,6 @@ HTML_TEMPLATE = """
         fitAllNumbers();
     }).catch(() => {});
 
-    /* Калибровка зоны */
     const calPanel = document.getElementById('cal-panel');
     const calPreview = document.getElementById('cal-preview');
     const calOut = document.getElementById('cal-out');
@@ -665,7 +660,7 @@ HTML_TEMPLATE = """
         calOut.value = JSON.stringify(zone);
         applyZone();
         fitPromoNumbers();
-        try { localStorage.setItem('pangeos_promo_zone', JSON.stringify(zone)); } catch (e) {}
+        try { localStorage.setItem('pangeos_promo_zone_v2', JSON.stringify(zone)); } catch (e) {}
     }
     Object.keys(calInputs).forEach(k => {
         calInputs[k].addEventListener('input', () => { zone[k] = parseFloat(calInputs[k].value); calSync(); });
@@ -691,7 +686,6 @@ HTML_TEMPLATE = """
         } else { calOut.select(); toast('Выделите и скопируйте поле ниже', 'warn', false); }
     }
 
-    /* Данные и состояние экономики */
     const ASSETS = [
         { id: 'geo', name: 'Геотермия', ticker: 'GEO', hue: '#7ed957', open: 1240, price: 1240, vol: '18,2 млн', cap: '4,1 млрд', ens: '3,2%', desc: 'Базовая энергия континентальных плит. Самый ликвидный актив континента.' },
         { id: 'he3', name: 'Гелий-3', ticker: 'HE3', hue: '#ffc94d', open: 3480, price: 3480, vol: '6,4 млн', cap: '9,8 млрд', ens: '5,7%', desc: 'Лунный изотоп для термоядерных контуров. Дефицитен, чувствителен к новостям добычи.' },
@@ -921,7 +915,6 @@ HTML_TEMPLATE = """
     }, 5000);
     refreshAll();
 
-    /* Регистрация */
     let userEmail = "", attemptsLeft = 3, resendTimer = null, resendLeft = 0;
     const emailInput = document.getElementById('email'), codeInput = document.getElementById('code');
     const sendBtn = document.getElementById('btn-send'), verifyBtn = document.getElementById('btn-verify'), resendBtn = document.getElementById('btn-resend');
@@ -982,7 +975,6 @@ HTML_TEMPLATE = """
         emailInput.value = userEmail; sendBtn.disabled = false; codeInput.value = ''; setMsg('', true);
     }
 
-    /* Экран завершения: 5 секунд, микс 0.5 с в меню */
     let welcomeTimer = null, welcomeActive = false;
     function showWelcome(balance) {
         welcomeBalance = balance;
@@ -1001,7 +993,6 @@ HTML_TEMPLATE = """
 </script>
 
 <script>
-/* ВРЕМЕННАЯ ДИАГНОСТИКА. Тройной тап в левом верхнем углу. */
 (function () {
   var tg = window.Telegram && window.Telegram.WebApp;
   var box = document.createElement('div');
@@ -1020,7 +1011,7 @@ HTML_TEMPLATE = """
     var vs = 'нет свойства';
     if (tg && tg.isVerticalSwipesEnabled !== undefined) vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     var rows = [
-      row('BUILD', '26.12-14'), row('url', location.href),
+      row('BUILD', '26.12-15'), row('url', location.href),
       row('platform', tg ? tg.platform : '?'), row('version', tg ? tg.version : '?'),
       row('isFullscreen', tg && tg.isFullscreen !== undefined ? tg.isFullscreen : 'нет свойства'),
       row('verticalSwipes', vs),
