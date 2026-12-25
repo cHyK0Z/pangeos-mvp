@@ -13,7 +13,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
-BUILD = "26.12-20"
+BUILD = "26.12-21"
 
 PROMO_BONUS = 1500
 PROMO_COUNT = 4
@@ -147,7 +147,7 @@ HTML_TEMPLATE = """
             font-size: 11px; color: #c9c9c9; background: rgba(0,0,0,.62); border: 1px solid rgba(255,255,255,.14);
             padding: 4px 9px; border-radius: 999px; pointer-events: none; letter-spacing: .05em; }
 
-        :root { --ind: 255,255,255; --pz-l: 26.2%; --pz-t: 82.3%; --pz-w: 47.6%; --pz-h: 7.31%; }
+        :root { --ind: 255,255,255; --pz-l: 26.2%; --pz-t: 85.3%; --pz-w: 47.6%; --pz-h: 7.31%; }
         .dots { display: flex; gap: 7px; justify-content: center; align-items: center;
             padding: 8px 13px; border-radius: 999px;
             background: linear-gradient(180deg, rgba(var(--ind),.14), rgba(var(--ind),.06)), rgba(18,18,18,.55);
@@ -429,7 +429,7 @@ HTML_TEMPLATE = """
         <div class="sec-dots"><div class="dots dots-clickable" id="nw-dots"></div></div>
     </div>
 </div>
-<div class="global-build">сборка 26.12 · 20</div>
+<div class="global-build">сборка 26.12 · 21</div>
 <div id="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button id="toast-undo" onclick="undoLast()" style="display:none">Отменить</button></div>
 
 <div id="cal-panel">
@@ -608,12 +608,11 @@ HTML_TEMPLATE = """
         }
     });
 
-    /* +1500: размер = база viewport * size% (102 = прежние 170 минус 40%),
-       трекинг и интерлиньяж ужаты на 2 пункта (spacing = -2px). */
+    /* +1500: опущено на 3% высоты экрана (top 85.3%). Размер и spacing без изменений. */
     let promoBonus = 1500;
-    const DEFAULT_ZONE = { l: 26.2, t: 82.3, w: 47.6, h: 7.31, s: 102, k: -2 };
+    const DEFAULT_ZONE = { l: 26.2, t: 85.3, w: 47.6, h: 7.31, s: 102, k: -2 };
     let zone = Object.assign({}, DEFAULT_ZONE);
-    try { const z = JSON.parse(localStorage.getItem('pangeos_promo_zone_v6')); if (z && typeof z.l === 'number') zone = Object.assign({}, DEFAULT_ZONE, z); } catch (e) {}
+    try { const z = JSON.parse(localStorage.getItem('pangeos_promo_zone_v7')); if (z && typeof z.l === 'number') zone = Object.assign({}, DEFAULT_ZONE, z); } catch (e) {}
     function applyZone() {
         const r = document.documentElement.style;
         r.setProperty('--pz-l', zone.l + '%');
@@ -682,7 +681,7 @@ HTML_TEMPLATE = """
         calOut.value = JSON.stringify(zone);
         applyZone();
         fitPromoNumbers();
-        try { localStorage.setItem('pangeos_promo_zone_v6', JSON.stringify(zone)); } catch (e) {}
+        try { localStorage.setItem('pangeos_promo_zone_v7', JSON.stringify(zone)); } catch (e) {}
     }
     Object.keys(calInputs).forEach(k => {
         calInputs[k].addEventListener('input', () => { zone[k] = parseFloat(calInputs[k].value); calSync(); });
@@ -1033,7 +1032,7 @@ HTML_TEMPLATE = """
     var vs = 'нет свойства';
     if (tg && tg.isVerticalSwipesEnabled !== undefined) vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     var rows = [
-      row('BUILD', '26.12-20'), row('url', location.href),
+      row('BUILD', '26.12-21'), row('url', location.href),
       row('platform', tg ? tg.platform : '?'), row('version', tg ? tg.version : '?'),
       row('isFullscreen', tg && tg.isFullscreen !== undefined ? tg.isFullscreen : 'нет свойства'),
       row('verticalSwipes', vs),
