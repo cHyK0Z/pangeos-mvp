@@ -13,7 +13,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
-BUILD = "26.12-7"
+BUILD = "26.12-8"
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 CODE_RE = re.compile(r"^\d{6}$")
@@ -137,7 +137,7 @@ HTML_TEMPLATE = """
         #splash-screen { z-index: 100; background: #000; }
         video { width: 100%; height: 100%; object-fit: cover; }
 
-        /* Лента слайдов: обе страницы движутся как единое целое */
+        /* Лента слайдов: палец 1:1, магнит к краям, шов никогда не застаёт вполэкрана */
         #promo-slider { z-index: 90; position: relative; width: 100%; height: 100%; touch-action: pan-x; overflow: hidden; }
         #promo-track { position: absolute; inset: 0; will-change: transform; }
         .slide { position: absolute; top: 0; width: 100%; height: 100%; overflow: hidden; box-shadow: -18px 0 44px rgba(0,0,0,.6); }
@@ -290,7 +290,7 @@ HTML_TEMPLATE = """
         <div class="hub-note">Главная страница: разделы подключаются следующим шагом</div>
     </div>
 </div>
-<div class="global-build">сборка 26.12 · 7</div>
+<div class="global-build">сборка 26.12 · 8</div>
 
 <script>
     const tg = window.Telegram.WebApp;
@@ -324,15 +324,21 @@ HTML_TEMPLATE = """
         });
     });
 
-    /* Переиспользуемый движок ленты: палец 1:1, порог 80%, заморозка ниже порога.
-       Будет применён к ярлыкам активов в Портфеле и Рынке. */
+    /* Переиспользуемый движок ленты.
+       Палец 1:1; живое автозавершение на 80%; магнит к краям при отпускании:
+       >=50% или быстрый флик влево -> шов доезжает до левого края и слайд уходит;
+       <50% -> шов встаёт ровно по правому краю. В покое полосок не остаётся.
+       Тот же движок будет применён к ярлыкам активов в Рынке и Портфеле. */
     function createSwipeTrack(opts) {
         const container = opts.container;
         const track = opts.track;
         const slides = Array.prototype.slice.call(track.children);
-        const TH = opts.threshold || 0.8;
+        const TH_LIVE = opts.threshold || 0.8;
+        const TH_MAGNET = opts.magnet || 0.5;
+        const FLICK = opts.flick || -0.45;
         let index = 0, offset = 0, base = 0, startX = 0, W = container.clientWidth;
         let mode = 'idle';
+        let lastX = 0, lastT = 0, velocity = 0;
 
         function layout() {
             slides.forEach((s, i) => { s.style.left = ((i - index) * 100) + '%'; });
@@ -345,16 +351,23 @@ HTML_TEMPLATE = """
             offset = Math.max(0, Math.min(W, v));
             paint(anim);
         }
+        function settle(fn) {
+            let settled = false;
+            function fin() {
+                if (settled) return;
+                settled = true;
+                clearTimeout(fb);
+                track.removeEventListener('transitionend', fin);
+                fn();
+            }
+            const fb = setTimeout(fin, 380);
+            track.addEventListener('transitionend', fin);
+        }
         function commit() {
             if (mode === 'anim') return;
             mode = 'anim';
             setOffset(W, true);
-            let settled = false;
-            function done() {
-                if (settled) return;
-                settled = true;
-                clearTimeout(fb);
-                track.removeEventListener('transitionend', done);
+            settle(() => {
                 index++;
                 offset = 0;
                 if (index >= slides.length) {
@@ -366,14 +379,18 @@ HTML_TEMPLATE = """
                 paint(false);
                 mode = 'idle';
                 if (opts.onChange) opts.onChange(index);
-            }
-            const fb = setTimeout(done, 380);
-            track.addEventListener('transitionend', done);
+            });
+        }
+        function snapHome() {
+            if (mode === 'anim') return;
+            mode = 'anim';
+            setOffset(0, true);
+            settle(() => { mode = 'idle'; });
         }
         function release() {
             if (mode !== 'drag') return;
-            if (offset >= W * TH) commit();
-            else mode = 'idle'; /* заморозка: страница остаётся где остановилась */
+            if (offset >= W * TH_MAGNET || velocity <= FLICK) commit();
+            else snapHome();
         }
 
         container.addEventListener('touchstart', e => {
@@ -382,14 +399,25 @@ HTML_TEMPLATE = """
             mode = 'drag';
             startX = e.touches[0].clientX;
             base = offset;
+            lastX = startX;
+            lastT = performance.now();
+            velocity = 0;
             track.style.transition = 'none';
         }, { passive: true });
         container.addEventListener('touchmove', e => {
             if (mode !== 'drag') return;
             e.preventDefault();
-            const d = startX - e.touches[0].clientX;
-            setOffset(base + d, false);
-            if (offset >= W * TH) commit();
+            const x = e.touches[0].clientX;
+            const t = performance.now();
+            const dt = t - lastT;
+            if (dt > 0) {
+                const inst = (x - lastX) / dt;
+                velocity = velocity * 0.7 + inst * 0.3;
+            }
+            lastX = x;
+            lastT = t;
+            setOffset(base + (startX - x), false);
+            if (offset >= W * TH_LIVE) commit();
         }, { passive: false });
         container.addEventListener('touchend', release, { passive: true });
         container.addEventListener('touchcancel', release, { passive: true });
@@ -417,6 +445,7 @@ HTML_TEMPLATE = """
         container: document.getElementById('promo-slider'),
         track: document.getElementById('promo-track'),
         threshold: 0.8,
+        magnet: 0.5,
         onChange: updateDots,
         onEnd: () => nextScreen('final-banner')
     });
@@ -637,7 +666,7 @@ HTML_TEMPLATE = """
       vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     }
     var rows = [
-      row('BUILD', '26.12-7'),
+      row('BUILD', '26.12-8'),
       row('url', location.href),
       row('platform', tg ? tg.platform : '?'),
       row('version', tg ? tg.version : '?'),
