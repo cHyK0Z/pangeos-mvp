@@ -13,7 +13,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
-BUILD = "26.12-15"
+BUILD = "26.12-16"
 
 PROMO_BONUS = 1500
 PROMO_COUNT = 4
@@ -147,7 +147,7 @@ HTML_TEMPLATE = """
             font-size: 11px; color: #c9c9c9; background: rgba(0,0,0,.62); border: 1px solid rgba(255,255,255,.14);
             padding: 4px 9px; border-radius: 999px; pointer-events: none; letter-spacing: .05em; }
 
-        :root { --ind: 255,255,255; --pz-l: 39.5%; --pz-t: 85.7%; --pz-w: 21%; --pz-h: 2.9%; }
+        :root { --ind: 255,255,255; --pz-l: 36%; --pz-t: 86.6%; --pz-w: 28%; --pz-h: 4.3%; }
         .dots { display: flex; gap: 7px; justify-content: center; align-items: center;
             padding: 8px 13px; border-radius: 999px;
             background: linear-gradient(180deg, rgba(var(--ind),.14), rgba(var(--ind),.06)), rgba(18,18,18,.55);
@@ -180,9 +180,9 @@ HTML_TEMPLATE = """
         .slide-fallback { background: radial-gradient(circle at 50% 35%, #10240c 0%, #000 75%); }
         .slide-fallback::after { content: attr(data-num); position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 96px; color: #ffc94d; opacity: .8; }
         .promo-num-box { position: absolute; left: var(--pz-l); top: var(--pz-t); width: var(--pz-w); height: var(--pz-h);
-            display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 4; }
+            display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 4; overflow: visible; }
         .promo-num { font-weight: 600; color: #0ef426; line-height: 1; font-variant-numeric: tabular-nums;
-            letter-spacing: .02em; text-shadow: 0 0 18px rgba(14,244,38,.35); white-space: nowrap; }
+            letter-spacing: .02em; text-shadow: 0 0 18px rgba(14,244,38,.35); white-space: nowrap; display: block; }
         .promo-dots { position: absolute; bottom: env(safe-area-inset-bottom, 0px); left: 0; width: 100%; display: flex; justify-content: center;
             z-index: 5; pointer-events: none; transition: opacity .3s ease; }
         .tap-zone-reg { position: absolute; left: 17%; top: 50.1%; width: 67.6%; height: 9.8%;
@@ -429,7 +429,7 @@ HTML_TEMPLATE = """
         <div class="sec-dots"><div class="dots dots-clickable" id="nw-dots"></div></div>
     </div>
 </div>
-<div class="global-build">сборка 26.12 · 15</div>
+<div class="global-build">сборка 26.12 · 16</div>
 <div id="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button id="toast-undo" onclick="undoLast()" style="display:none">Отменить</button></div>
 
 <div id="cal-panel">
@@ -606,11 +606,11 @@ HTML_TEMPLATE = """
         }
     });
 
-    /* Системные цифры: +1500 на промо (зона по эскизу, низ-центр) и 7000 на завершении */
+    /* Одна системная цифра на слайд. Зона увеличена ~на 50% и опущена к рамке эскиза. */
     let promoBonus = 1500;
-    const DEFAULT_ZONE = { l: 39.5, t: 85.7, w: 21.0, h: 2.9 };
+    const DEFAULT_ZONE = { l: 36.0, t: 86.6, w: 28.0, h: 4.3 };
     let zone = Object.assign({}, DEFAULT_ZONE);
-    try { const z = JSON.parse(localStorage.getItem('pangeos_promo_zone_v2')); if (z && typeof z.l === 'number') zone = z; } catch (e) {}
+    try { const z = JSON.parse(localStorage.getItem('pangeos_promo_zone_v3')); if (z && typeof z.l === 'number') zone = z; } catch (e) {}
     function applyZone() {
         const r = document.documentElement.style;
         r.setProperty('--pz-l', zone.l + '%');
@@ -618,14 +618,14 @@ HTML_TEMPLATE = """
         r.setProperty('--pz-w', zone.w + '%');
         r.setProperty('--pz-h', zone.h + '%');
     }
-    function fitInto(box, el, text) {
+    function fitInto(box, el, text, fill) {
         el.textContent = text;
         const bw = box.clientWidth, bh = box.clientHeight;
         if (!bw || !bh) return;
-        let size = bh * 0.82;
+        let size = bh * (fill || 0.82);
         el.style.fontSize = size + 'px';
         let guard = 0;
-        while ((el.scrollWidth > bw * 0.96 || el.scrollHeight > bh * 0.96) && size > 8 && guard < 80) {
+        while ((el.scrollWidth > bw * 0.98 || el.scrollHeight > bh * 0.98) && size > 8 && guard < 80) {
             size *= 0.94;
             el.style.fontSize = size + 'px';
             guard++;
@@ -633,13 +633,14 @@ HTML_TEMPLATE = """
     }
     function fitPromoNumbers() {
         document.querySelectorAll('.promo-num-box').forEach(box => {
-            fitInto(box, box.querySelector('.promo-num'), '+' + promoBonus);
+            const el = box.querySelector('.promo-num');
+            if (el) fitInto(box, el, '+' + promoBonus, 0.92);
         });
     }
     let welcomeBalance = 7000;
     const regNumBox = document.querySelector('.reg-num-box');
     const regNum = document.getElementById('reg-num');
-    function fitRegNumber() { fitInto(regNumBox, regNum, String(Math.round(welcomeBalance))); }
+    function fitRegNumber() { fitInto(regNumBox, regNum, String(Math.round(welcomeBalance)), 0.82); }
     function fitAllNumbers() { fitPromoNumbers(); fitRegNumber(); }
     applyZone();
     fitAllNumbers();
@@ -660,7 +661,7 @@ HTML_TEMPLATE = """
         calOut.value = JSON.stringify(zone);
         applyZone();
         fitPromoNumbers();
-        try { localStorage.setItem('pangeos_promo_zone_v2', JSON.stringify(zone)); } catch (e) {}
+        try { localStorage.setItem('pangeos_promo_zone_v3', JSON.stringify(zone)); } catch (e) {}
     }
     Object.keys(calInputs).forEach(k => {
         calInputs[k].addEventListener('input', () => { zone[k] = parseFloat(calInputs[k].value); calSync(); });
@@ -1011,7 +1012,7 @@ HTML_TEMPLATE = """
     var vs = 'нет свойства';
     if (tg && tg.isVerticalSwipesEnabled !== undefined) vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     var rows = [
-      row('BUILD', '26.12-15'), row('url', location.href),
+      row('BUILD', '26.12-16'), row('url', location.href),
       row('platform', tg ? tg.platform : '?'), row('version', tg ? tg.version : '?'),
       row('isFullscreen', tg && tg.isFullscreen !== undefined ? tg.isFullscreen : 'нет свойства'),
       row('verticalSwipes', vs),
