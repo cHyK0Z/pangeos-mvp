@@ -13,7 +13,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
-BUILD = "26.12-22"
+BUILD = "26.12-23"
 
 PROMO_BONUS = 1500
 PROMO_COUNT = 4
@@ -415,7 +415,7 @@ HTML_TEMPLATE = """
         <div class="reg-grid"></div>
         <div class="reg-shell">
             <div class="reg-card">
-                <div class="reg-eyebrow">вход в экосистему</div>
+                <div class="reg-eyebrow">Вход в PANGEOS</div>
                 <div class="reg-title">Регистрация</div>
                 <div class="reg-sub">Одноразовый код придёт на почту. Пароль не нужен — вход по коду.</div>
                 <div class="reg-steps"><span class="reg-stepbar on" id="bar-1"></span><span class="reg-stepbar" id="bar-2"></span></div>
@@ -506,7 +506,7 @@ HTML_TEMPLATE = """
         <div class="sec-dots"><div class="dots dots-clickable" id="nw-dots"></div></div>
     </div>
 </div>
-<div class="global-build">сборка 26.12 · 22</div>
+<div class="global-build">сборка 26.12 · 23</div>
 <div id="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button id="toast-undo" onclick="undoLast()" style="display:none">Отменить</button></div>
 
 <div id="cal-panel">
@@ -1187,7 +1187,7 @@ HTML_TEMPLATE = """
     var vs = 'нет свойства';
     if (tg && tg.isVerticalSwipesEnabled !== undefined) vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     var rows = [
-      row('BUILD', '26.12-22'), row('url', location.href),
+      row('BUILD', '26.12-23'), row('url', location.href),
       row('platform', tg ? tg.platform : '?'), row('version', tg ? tg.version : '?'),
       row('isFullscreen', tg && tg.isFullscreen !== undefined ? tg.isFullscreen : 'нет свойства'),
       row('verticalSwipes', vs),
@@ -1233,4 +1233,3 @@ async def root():
             "Expires": "0",
         },
     )
-    
