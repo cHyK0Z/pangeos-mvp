@@ -13,7 +13,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
-BUILD = "26.12-9"
+BUILD = "26.12-10"
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 CODE_RE = re.compile(r"^\d{6}$")
@@ -133,15 +133,18 @@ HTML_TEMPLATE = """
             font-size: 11px; color: #c9c9c9; background: rgba(0,0,0,.62); border: 1px solid rgba(255,255,255,.14);
             padding: 4px 9px; border-radius: 999px; pointer-events: none; letter-spacing: .05em; }
 
-        /* Системный индикатор страниц: пилюля-скрим + жирная активная точка */
+        /* Системный индикатор страниц: пилюля в цвет точек (янтарная семья), опущена на 4% */
         .dots { display: flex; gap: 7px; justify-content: center; align-items: center;
-            padding: 8px 13px; border-radius: 999px; background: rgba(0,0,0,.52);
-            border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-        .dot { width: 7px; height: 7px; border-radius: 999px; background: rgba(255,255,255,.34);
+            padding: 8px 13px; border-radius: 999px;
+            background: linear-gradient(180deg, rgba(255,201,77,.20), rgba(255,157,46,.12)), rgba(12,8,0,.55);
+            border: 1px solid rgba(255,201,77,.45);
+            backdrop-filter: blur(8px) saturate(1.15); -webkit-backdrop-filter: blur(8px) saturate(1.15);
+            box-shadow: 0 4px 18px rgba(0,0,0,.35), inset 0 0 12px rgba(255,201,77,.08); }
+        .dot { width: 7px; height: 7px; border-radius: 999px; background: rgba(255,201,77,.42);
             transition: width .28s cubic-bezier(.22,.61,.36,1), background .28s, box-shadow .28s; }
-        .dot.active { width: 22px; background: #ffc94d; box-shadow: 0 0 12px rgba(255,201,77,.65); }
+        .dot.active { width: 22px; background: #ffc94d; box-shadow: 0 0 12px rgba(255,201,77,.7); }
         .dots-clickable .dot { cursor: pointer; touch-action: manipulation; }
-        .dots-clickable .dot:not(.active):hover { background: rgba(255,255,255,.6); }
+        .dots-clickable .dot:not(.active):hover { background: rgba(255,201,77,.7); }
 
         #splash-screen { z-index: 100; background: #000; }
         video { width: 100%; height: 100%; object-fit: cover; }
@@ -152,7 +155,7 @@ HTML_TEMPLATE = """
         .slide img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
         .slide-fallback { background: radial-gradient(circle at 50% 35%, #10240c 0%, #000 75%); }
         .slide-fallback::after { content: attr(data-num); position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 96px; color: #ffc94d; opacity: .8; }
-        .promo-dots { position: absolute; bottom: calc(4% + env(safe-area-inset-bottom, 0px)); left: 0; width: 100%; display: flex; justify-content: center; z-index: 5; pointer-events: none; }
+        .promo-dots { position: absolute; bottom: env(safe-area-inset-bottom, 0px); left: 0; width: 100%; display: flex; justify-content: center; z-index: 5; pointer-events: none; }
 
         #final-banner { z-index: 80; background: radial-gradient(circle at 50% 28%, #14260f 0%, #050505 70%); cursor: pointer; }
         .banner-eyebrow { color: #7ed957; letter-spacing: .35em; font-size: 11px; text-transform: uppercase; margin-bottom: 14px; }
@@ -227,7 +230,7 @@ HTML_TEMPLATE = """
         .page-scroll::-webkit-scrollbar-track { background: rgba(255,255,255,.06); }
         .page-scroll::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #ffc94d, #7ed957); border-radius: 3px; }
         .page-scroll::-webkit-scrollbar-thumb:hover { background: #ffe9a8; }
-        .sec-dots { display: flex; justify-content: center; padding: 10px 0 calc(12px + env(safe-area-inset-bottom, 0px)); }
+        .sec-dots { display: flex; justify-content: center; padding: 10px 0 calc(max(0px, 12px - 4vh) + env(safe-area-inset-bottom, 0px)); }
 
         .card { background: rgba(17,17,17,.86); border: 1px solid rgba(255,255,255,.1); border-radius: 18px;
             padding: 18px; margin-bottom: 12px; box-shadow: 0 10px 34px rgba(0,0,0,.45); }
@@ -406,7 +409,7 @@ HTML_TEMPLATE = """
         <div class="sec-dots"><div class="dots dots-clickable" id="nw-dots"></div></div>
     </div>
 </div>
-<div class="global-build">сборка 26.12 · 9</div>
+<div class="global-build">сборка 26.12 · 10</div>
 <div id="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button id="toast-undo" onclick="undoLast()" style="display:none">Отменить</button></div>
 
 <script>
@@ -894,7 +897,7 @@ HTML_TEMPLATE = """
     var vs = 'нет свойства';
     if (tg && tg.isVerticalSwipesEnabled !== undefined) vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     var rows = [
-      row('BUILD', '26.12-9'), row('url', location.href),
+      row('BUILD', '26.12-10'), row('url', location.href),
       row('platform', tg ? tg.platform : '?'), row('version', tg ? tg.version : '?'),
       row('isFullscreen', tg && tg.isFullscreen !== undefined ? tg.isFullscreen : 'нет свойства'),
       row('verticalSwipes', vs),
