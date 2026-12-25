@@ -13,7 +13,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
-BUILD = "26.12-21"
+BUILD = "26.12-22"
 
 PROMO_BONUS = 1500
 PROMO_COUNT = 4
@@ -193,26 +193,79 @@ HTML_TEMPLATE = """
             border: 2px dashed #0ef426; border-radius: 6px; pointer-events: none; z-index: 6; display: none;
             box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 0 18px rgba(14,244,38,.35); }
 
-        #reg-form { z-index: 70; background: #111; padding: 24px 20px calc(24px + env(safe-area-inset-bottom, 0px));
-            justify-content: flex-start; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ffc94d rgba(255,255,255,.06); }
+        /* Регистрация: авторская сцена и форма */
+        #reg-form { z-index: 70; background: #050605; justify-content: flex-start; overflow-y: auto;
+            padding: calc(20px + env(safe-area-inset-top, 0px)) 18px calc(24px + env(safe-area-inset-bottom, 0px));
+            scrollbar-width: thin; scrollbar-color: #ffc94d rgba(255,255,255,.06); }
         #reg-form::-webkit-scrollbar { width: 6px; }
         #reg-form::-webkit-scrollbar-track { background: rgba(255,255,255,.06); }
         #reg-form::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #ffc94d, #7ed957); border-radius: 3px; }
         #reg-form::-webkit-scrollbar-thumb:hover { background: #ffe9a8; }
-        .reg-inner { width: 100%; margin: auto 0; display: flex; flex-direction: column; align-items: center; animation: riseIn .55s cubic-bezier(.2,.7,.2,1) both; }
-        input { width: 100%; padding: 15px; margin: 10px 0; background: #222; border: 1px solid #444; color: white; border-radius: 8px; font-size: 16px; touch-action: manipulation; transition: border-color .2s, box-shadow .2s; }
-        input:focus { outline: none; border-color: #ffc94d; box-shadow: 0 0 0 3px rgba(255,201,77,.15); }
-        button { width: 100%; padding: 15px; background: #4CAF50; color: white; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; touch-action: manipulation; letter-spacing: .02em; transition: transform .12s; }
-        button:active { transform: scale(.98); }
-        button:focus-visible { outline: 2px solid #7ed957; outline-offset: 2px; }
-        button:disabled { background: #555; color: #999; }
-        .error-msg { color: #ff5555; margin-top: 10px; text-align: center; min-height: 18px; font-size: 14px; }
-        .reg-step { width: 100%; display: flex; flex-direction: column; align-items: center; }
-        .hint { color: #8a8a8a; font-size: 13px; margin-top: 10px; text-align: center; line-height: 1.5; }
-        .attempts { color: #8a8a8a; font-size: 14px; margin-top: 4px; }
-        .btn-secondary { background: #2b2b2b; color: #e0e0e0; border: 1px solid #444; margin-top: 10px; }
-        .btn-secondary:disabled { background: #1d1d1d; color: #777; }
-        .link-btn { margin-top: 14px; color: #8ab4ff; font-size: 14px; padding: 8px 12px; cursor: pointer; touch-action: manipulation; }
+        .reg-aurora { position: absolute; width: 78vmax; height: 78vmax; border-radius: 50%; filter: blur(70px); opacity: .3; pointer-events: none; }
+        .reg-aurora.a1 { background: radial-gradient(circle, rgba(126,217,87,.5), transparent 62%); top: -34vmax; left: -26vmax; animation: regDrift1 11s ease-in-out infinite alternate; }
+        .reg-aurora.a2 { background: radial-gradient(circle, rgba(255,157,46,.42), transparent 62%); bottom: -38vmax; right: -28vmax; animation: regDrift2 13s ease-in-out infinite alternate; }
+        @keyframes regDrift1 { from { transform: translate(0,0) scale(1); } to { transform: translate(7vmax,5vmax) scale(1.12); } }
+        @keyframes regDrift2 { from { transform: translate(0,0) scale(1.08); } to { transform: translate(-6vmax,-4vmax) scale(.96); } }
+        .reg-grid { position: absolute; inset: 0; pointer-events: none; opacity: .5;
+            background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 44px),
+                        repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 1px, transparent 1px 44px);
+            mask-image: radial-gradient(circle at 50% 40%, #000 0%, transparent 78%);
+            -webkit-mask-image: radial-gradient(circle at 50% 40%, #000 0%, transparent 78%); }
+        .reg-shell { position: relative; z-index: 2; width: 100%; max-width: 430px; margin: auto 0; }
+        .reg-card { background: linear-gradient(180deg, rgba(20,24,18,.92), rgba(10,12,9,.95));
+            border: 1px solid rgba(255,201,77,.22); border-radius: 24px; padding: 26px 22px 22px;
+            box-shadow: 0 24px 70px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06);
+            animation: riseIn .5s cubic-bezier(.2,.7,.2,1) both; }
+        .reg-eyebrow { letter-spacing: .34em; font-size: 10px; color: #7ed957; text-transform: uppercase; }
+        .reg-title { font-size: 30px; color: #fff; margin: 10px 0 6px; letter-spacing: .01em; }
+        .reg-sub { color: #9a9a9a; font-size: 13px; line-height: 1.55; }
+        .reg-steps { display: flex; gap: 6px; margin: 18px 0 20px; }
+        .reg-stepbar { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,.12); transition: background .4s; }
+        .reg-stepbar.on { background: linear-gradient(90deg, #7ed957, #ffc94d); }
+        .reg-pane { display: none; }
+        .reg-pane.on { display: block; animation: paneIn .35s cubic-bezier(.2,.7,.2,1) both; }
+        @keyframes paneIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+        .field { position: relative; margin: 6px 0 14px; }
+        .field .f-ico { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; color: #8a8a8a; pointer-events: none; transition: color .2s; }
+        .field input { width: 100%; padding: 16px 16px 16px 46px; background: rgba(255,255,255,.05);
+            border: 1px solid rgba(255,255,255,.16); border-radius: 14px; color: #fff; font-size: 16px;
+            touch-action: manipulation; transition: border-color .2s, box-shadow .2s, background .2s; }
+        .field input:focus { outline: none; border-color: #ffc94d; box-shadow: 0 0 0 4px rgba(255,201,77,.14); background: rgba(255,201,77,.05); }
+        .field input:focus ~ .f-ico, .field:focus-within .f-ico { color: #ffc94d; }
+        .field.bad input { border-color: #ff5555; box-shadow: 0 0 0 4px rgba(255,85,85,.12); }
+        .field.bad .f-ico { color: #ff5555; }
+        .otp-row { display: flex; gap: 8px; margin: 8px 0 4px; }
+        .otp-cell { flex: 1; min-width: 0; height: 56px; text-align: center; font-size: 24px; font-weight: 600; color: #0ef426;
+            background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.16); border-radius: 12px;
+            caret-color: #0ef426; touch-action: manipulation; transition: border-color .2s, box-shadow .2s, background .2s, transform .12s; }
+        .otp-cell:focus { outline: none; border-color: #0ef426; box-shadow: 0 0 0 4px rgba(14,244,38,.14); }
+        .otp-cell.filled { border-color: rgba(14,244,38,.5); background: rgba(14,244,38,.07); transform: translateY(-1px); }
+        .otp-row.shake { animation: shake .42s cubic-bezier(.36,.07,.19,.97); }
+        @keyframes shake { 10%,90% { transform: translateX(-2px); } 20%,80% { transform: translateX(4px); }
+            30%,50%,70% { transform: translateX(-6px); } 40%,60% { transform: translateX(6px); } }
+        .reg-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 10px 0; font-size: 12px; color: #8a8a8a; }
+        .pips { display: flex; gap: 6px; }
+        .pip { width: 8px; height: 8px; border-radius: 50%; background: #0ef426; box-shadow: 0 0 8px rgba(14,244,38,.5); transition: background .3s, box-shadow .3s; }
+        .pip.off { background: rgba(255,255,255,.15); box-shadow: none; }
+        .btn-primary { width: 100%; padding: 16px; background: linear-gradient(135deg, #ffc94d, #ff9d2e); color: #1a1206;
+            border: none; border-radius: 14px; font-size: 16px; font-weight: 600; cursor: pointer; touch-action: manipulation;
+            box-shadow: 0 10px 30px rgba(255,157,46,.28); transition: transform .12s, box-shadow .2s, background .2s; letter-spacing: .02em; }
+        .btn-primary:active { transform: scale(.98); }
+        .btn-primary:disabled { background: rgba(255,255,255,.08); color: #777; box-shadow: none; }
+        .btn-ghost { width: 100%; padding: 13px; margin-top: 10px; background: transparent; border: 1px solid rgba(255,255,255,.2);
+            color: #cfcfcf; border-radius: 14px; font-size: 14px; cursor: pointer; touch-action: manipulation; transition: transform .12s, border-color .2s, color .2s; }
+        .btn-ghost:active { transform: scale(.98); }
+        .btn-ghost:disabled { color: #666; border-color: rgba(255,255,255,.1); }
+        .spinner { width: 16px; height: 16px; border: 2px solid rgba(26,18,6,.25); border-top-color: #1a1206; border-radius: 50%;
+            animation: spin .7s linear infinite; display: inline-block; vertical-align: -3px; margin-right: 8px; }
+        .btn-ghost .spinner { border-color: rgba(255,255,255,.2); border-top-color: #cfcfcf; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .link-btn { margin-top: 12px; color: #8ab4ff; font-size: 13px; padding: 6px 4px; cursor: pointer; touch-action: manipulation; text-align: center; }
+        .reg-note { font-size: 12px; color: #7a7a7a; line-height: 1.55; margin-top: 14px; }
+        .reg-msg { min-height: 20px; margin-top: 12px; font-size: 13px; line-height: 1.45; color: #8a8a8a; }
+        .reg-msg.ok { color: #7ed957; }
+        .reg-msg.bad { color: #ff5555; }
+        .reg-msg.warn { color: #ff9800; }
 
         #welcome-screen { z-index: 65; background: #000; cursor: pointer; overflow: hidden; }
         .reg-num-box { position: absolute; left: 36.4%; top: 49.3%; width: 27.2%; height: 3.9%;
@@ -323,7 +376,9 @@ HTML_TEMPLATE = """
         #toast-undo { width: auto; padding: 7px 12px; font-size: 13px; background: rgba(138,180,255,.14); border: 1px solid rgba(138,180,255,.5); color: #8ab4ff; border-radius: 999px; }
 
         @keyframes riseIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-        @media (prefers-reduced-motion: reduce) { .reg-inner, .full-art { animation: none; transition: none; } }
+        @media (prefers-reduced-motion: reduce) {
+            .reg-card, .reg-pane, .reg-aurora, .full-art { animation: none; transition: none; }
+        }
     </style>
 </head>
 <body>
@@ -353,27 +408,49 @@ HTML_TEMPLATE = """
         <div id="cal-preview"></div>
         <div class="promo-dots" id="promo-dots-wrap"><div class="dots" id="promo-dots-inner"></div></div>
     </div>
+
     <div id="reg-form" class="screen">
-        <div class="reg-inner">
-            <h2>Регистрация</h2>
-            <div id="email-step" class="reg-step">
-                <input type="email" id="email" placeholder="Email" autocomplete="email">
-                <button id="btn-send" onclick="sendCode(false)">Получить код</button>
-                <div class="hint">На email придёт одноразовый код из 6 цифр</div>
+        <div class="reg-aurora a1"></div>
+        <div class="reg-aurora a2"></div>
+        <div class="reg-grid"></div>
+        <div class="reg-shell">
+            <div class="reg-card">
+                <div class="reg-eyebrow">вход в экосистему</div>
+                <div class="reg-title">Регистрация</div>
+                <div class="reg-sub">Одноразовый код придёт на почту. Пароль не нужен — вход по коду.</div>
+                <div class="reg-steps"><span class="reg-stepbar on" id="bar-1"></span><span class="reg-stepbar" id="bar-2"></span></div>
+
+                <div id="email-step" class="reg-pane on">
+                    <div class="field" id="email-field">
+                        <input type="email" id="email" placeholder="you@example.com" autocomplete="email" inputmode="email">
+                        <svg class="f-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+                    </div>
+                    <button id="btn-send" class="btn-primary" onclick="sendCode(false)">Получить код</button>
+                    <div class="reg-note">На email придёт одноразовый код из 6 цифр. Он действует 15 минут.</div>
+                </div>
+
+                <div id="code-step" class="reg-pane">
+                    <div class="reg-meta"><span id="code-sent-to"></span><span class="pips" id="pips"></span></div>
+                    <div class="otp-row" id="otp-row">
+                        <input class="otp-cell" inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="Цифра 1">
+                        <input class="otp-cell" inputmode="numeric" maxlength="1" aria-label="Цифра 2">
+                        <input class="otp-cell" inputmode="numeric" maxlength="1" aria-label="Цифра 3">
+                        <input class="otp-cell" inputmode="numeric" maxlength="1" aria-label="Цифра 4">
+                        <input class="otp-cell" inputmode="numeric" maxlength="1" aria-label="Цифра 5">
+                        <input class="otp-cell" inputmode="numeric" maxlength="1" aria-label="Цифра 6">
+                    </div>
+                    <div class="reg-meta"><span id="attempts-line">Осталось попыток: 3</span><span>код действует 15 мин</span></div>
+                    <button id="btn-verify" class="btn-primary" onclick="verifyCode()">Подтвердить код</button>
+                    <button id="btn-resend" class="btn-ghost" onclick="sendCode(true)" disabled>Отправить код повторно</button>
+                    <div class="link-btn" onclick="changeEmail()">Изменить email</div>
+                    <div class="reg-note">Email можно исправить до подтверждения кода. После регистрации он закрепляется за аккаунтом навсегда.</div>
+                </div>
+
+                <div id="msg" class="reg-msg"></div>
             </div>
-            <div id="code-step" class="reg-step" style="display:none">
-                <div class="hint" id="code-sent-to"></div>
-                <input type="text" id="code" placeholder="Код из письма" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
-                <div class="attempts" id="attempts-line">Осталось попыток: 3</div>
-                <button id="btn-verify" onclick="verifyCode()">Подтвердить код</button>
-                <button id="btn-resend" class="btn-secondary" onclick="sendCode(true)" disabled>Отправить код повторно</button>
-                <div class="link-btn" onclick="changeEmail()">Изменить email</div>
-                <div class="hint">Email можно исправить до подтверждения кода.<br>После регистрации он закрепляется за аккаунтом навсегда.</div>
-                <div class="hint">Код действует 15 минут</div>
-            </div>
-            <div id="msg" class="error-msg"></div>
         </div>
     </div>
+
     <div id="welcome-screen" class="screen" onclick="skipWelcome()">
         <img class="full-art" src="/static/reg_complete.webp" alt=""
              onerror="this.style.display='none';document.getElementById('fb-welcome').classList.add('show');">
@@ -429,7 +506,7 @@ HTML_TEMPLATE = """
         <div class="sec-dots"><div class="dots dots-clickable" id="nw-dots"></div></div>
     </div>
 </div>
-<div class="global-build">сборка 26.12 · 21</div>
+<div class="global-build">сборка 26.12 · 22</div>
 <div id="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button id="toast-undo" onclick="undoLast()" style="display:none">Отменить</button></div>
 
 <div id="cal-panel">
@@ -608,7 +685,6 @@ HTML_TEMPLATE = """
         }
     });
 
-    /* +1500: опущено на 3% высоты экрана (top 85.3%). Размер и spacing без изменений. */
     let promoBonus = 1500;
     const DEFAULT_ZONE = { l: 26.2, t: 85.3, w: 47.6, h: 7.31, s: 102, k: -2 };
     let zone = Object.assign({}, DEFAULT_ZONE);
@@ -936,16 +1012,45 @@ HTML_TEMPLATE = """
     }, 5000);
     refreshAll();
 
+    /* Регистрация: авторская форма, логика OTP сохранена */
     let userEmail = "", attemptsLeft = 3, resendTimer = null, resendLeft = 0;
-    const emailInput = document.getElementById('email'), codeInput = document.getElementById('code');
+    const emailInput = document.getElementById('email');
+    const emailField = document.getElementById('email-field');
     const sendBtn = document.getElementById('btn-send'), verifyBtn = document.getElementById('btn-verify'), resendBtn = document.getElementById('btn-resend');
     const emailStep = document.getElementById('email-step'), codeStep = document.getElementById('code-step');
     const attemptsLine = document.getElementById('attempts-line'), sentTo = document.getElementById('code-sent-to'), msg = document.getElementById('msg');
-    codeInput.addEventListener('input', () => { codeInput.value = codeInput.value.replace(/[^0-9]/g, ''); });
-    function setMsg(text, ok) { msg.textContent = text; msg.style.color = ok ? '#4CAF50' : '#ff5555'; }
+    const pipsBox = document.getElementById('pips');
+    const otpRow = document.getElementById('otp-row');
+    const cells = Array.prototype.slice.call(document.querySelectorAll('.otp-cell'));
+
+    function getCode() { return cells.map(c => c.value).join(''); }
+    function clearCode() { cells.forEach(c => { c.value = ''; c.classList.remove('filled'); }); }
+    function focusCode(i) { const c = cells[Math.max(0, Math.min(cells.length - 1, i))]; if (c) c.focus(); }
+    function shakeCode() { otpRow.classList.remove('shake'); void otpRow.offsetWidth; otpRow.classList.add('shake'); }
+    function setStep(n) {
+        document.getElementById('bar-1').classList.toggle('on', n >= 1);
+        document.getElementById('bar-2').classList.toggle('on', n >= 2);
+    }
+    function setMsg(text, kind) {
+        msg.textContent = text;
+        msg.className = 'reg-msg' + (kind ? ' ' + kind : '');
+    }
+    function renderPips() {
+        pipsBox.innerHTML = '';
+        for (let i = 0; i < 3; i++) {
+            const s = document.createElement('span');
+            s.className = 'pip' + (i < attemptsLeft ? '' : ' off');
+            pipsBox.appendChild(s);
+        }
+    }
     function updateAttempts() {
         attemptsLine.textContent = 'Осталось попыток: ' + attemptsLeft;
         attemptsLine.style.color = attemptsLeft <= 1 ? '#ff9800' : '#8a8a8a';
+        renderPips();
+    }
+    function setBusy(btn, busy, busyText, idleText) {
+        if (busy) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>' + busyText; }
+        else { btn.disabled = false; btn.textContent = idleText; }
     }
     function startCooldown(sec) {
         clearInterval(resendTimer); resendLeft = sec; resendBtn.disabled = true;
@@ -956,45 +1061,95 @@ HTML_TEMPLATE = """
             else resendBtn.textContent = 'Новый код через ' + resendLeft + ' с';
         }, 1000);
     }
+
+    cells.forEach((c, i) => {
+        c.addEventListener('input', () => {
+            c.value = c.value.replace(/[^0-9]/g, '').slice(0, 1);
+            c.classList.toggle('filled', !!c.value);
+            if (c.value && i < cells.length - 1) focusCode(i + 1);
+            if (getCode().length === 6 && !verifyBtn.disabled) verifyCode();
+        });
+        c.addEventListener('keydown', e => {
+            if (e.key === 'Backspace' && !c.value && i > 0) {
+                e.preventDefault();
+                cells[i - 1].value = ''; cells[i - 1].classList.remove('filled');
+                focusCode(i - 1);
+            }
+            if (e.key === 'ArrowLeft') { e.preventDefault(); focusCode(i - 1); }
+            if (e.key === 'ArrowRight') { e.preventDefault(); focusCode(i + 1); }
+        });
+        c.addEventListener('paste', e => {
+            e.preventDefault();
+            const txt = ((e.clipboardData || window.clipboardData).getData('text') || '').replace(/[^0-9]/g, '').slice(0, 6);
+            clearCode();
+            txt.split('').forEach((ch, k) => { cells[k].value = ch; cells[k].classList.add('filled'); });
+            focusCode(Math.min(txt.length, 5));
+            if (txt.length === 6 && !verifyBtn.disabled) verifyCode();
+        });
+    });
+    emailInput.addEventListener('input', () => emailField.classList.remove('bad'));
+
     async function sendCode(isResend) {
         const btn = isResend ? resendBtn : sendBtn;
         const emailVal = (isResend ? userEmail : emailInput.value).trim();
-        if (!emailVal) { setMsg('Введите email', false); return; }
-        btn.disabled = true;
+        if (!emailVal) { setMsg('Введите email', 'bad'); emailField.classList.add('bad'); return; }
+        if (!isResend && !/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(emailVal)) {
+            setMsg('Похоже, в адресе опечатка', 'bad'); emailField.classList.add('bad'); return;
+        }
+        setBusy(btn, true, isResend ? 'Отправляем…' : 'Отправляем…', isResend ? 'Отправить код повторно' : 'Получить код');
         try {
             const res = await fetch('/api/register/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: emailVal }) });
             const data = await res.json();
             if (!res.ok) throw new Error(data.detail || 'Не удалось отправить код');
             userEmail = emailVal; attemptsLeft = data.attempts || 3; updateAttempts();
-            verifyBtn.disabled = false; codeInput.value = '';
-            emailStep.style.display = 'none'; codeStep.style.display = 'flex';
+            verifyBtn.disabled = false; clearCode();
+            emailStep.classList.remove('on'); codeStep.classList.add('on'); setStep(2);
             sentTo.textContent = 'Код отправлен на ' + userEmail;
-            setMsg(isResend ? 'Новый код отправлен' : 'Код отправлен. Проверьте почту', true);
-            startCooldown(data.cooldown || 60); codeInput.focus();
-        } catch (e) { setMsg(e.message, false); btn.disabled = isResend ? resendLeft > 0 : false; }
+            setMsg(isResend ? 'Новый код отправлен' : 'Код отправлен. Проверьте почту', 'ok');
+            startCooldown(data.cooldown || 60);
+            if (!isResend) setBusy(sendBtn, false, '', 'Получить код');
+            focusCode(0);
+        } catch (e) {
+            setMsg(e.message, 'bad');
+            if (isResend) { btn.disabled = resendLeft > 0; btn.textContent = resendLeft > 0 ? ('Новый код через ' + resendLeft + ' с') : 'Отправить код повторно'; }
+            else setBusy(sendBtn, false, '', 'Получить код');
+        }
     }
+
     async function verifyCode() {
-        const code = codeInput.value;
-        if (code.length !== 6) { setMsg('Введите 6 цифр кода', false); return; }
-        verifyBtn.disabled = true;
+        const code = getCode();
+        if (code.length !== 6) { setMsg('Введите 6 цифр кода', 'bad'); shakeCode(); return; }
+        setBusy(verifyBtn, true, 'Проверяем…', 'Подтвердить код');
         try {
             const res = await fetch('/api/register/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: userEmail, code: code }) });
             const data = await res.json();
-            if (res.ok) { clearInterval(resendTimer); S.balance = data.balance; S.holdings = {}; save(); refreshAll(); showWelcome(data.balance); }
-            else {
+            if (res.ok) {
+                clearInterval(resendTimer);
+                S.balance = data.balance; S.holdings = {}; save(); refreshAll();
+                showWelcome(data.balance);
+            } else {
                 attemptsLeft = (typeof data.attempts_left === 'number') ? data.attempts_left : attemptsLeft;
-                updateAttempts(); setMsg(data.detail || 'Ошибка проверки кода', false); codeInput.value = '';
-                if (data.blocked || data.expired) verifyBtn.disabled = true;
-                else { verifyBtn.disabled = false; codeInput.focus(); }
+                updateAttempts();
+                setMsg(data.detail || 'Ошибка проверки кода', data.blocked ? 'warn' : 'bad');
+                shakeCode(); clearCode();
+                if (data.blocked || data.expired) { verifyBtn.disabled = true; }
+                else { setBusy(verifyBtn, false, '', 'Подтвердить код'); focusCode(0); }
             }
-        } catch (e) { setMsg('Ошибка связи. Попробуйте ещё раз', false); verifyBtn.disabled = false; }
+        } catch (e) {
+            setMsg('Ошибка связи. Попробуйте ещё раз', 'bad');
+            setBusy(verifyBtn, false, '', 'Подтвердить код');
+        }
     }
+
     function changeEmail() {
-        clearInterval(resendTimer); resendLeft = 0; resendBtn.disabled = false;
-        resendBtn.textContent = 'Отправить код повторно';
-        codeStep.style.display = 'none'; emailStep.style.display = 'flex';
-        emailInput.value = userEmail; sendBtn.disabled = false; codeInput.value = ''; setMsg('', true);
+        clearInterval(resendTimer); resendLeft = 0;
+        resendBtn.disabled = false; resendBtn.textContent = 'Отправить код повторно';
+        codeStep.classList.remove('on'); emailStep.classList.add('on'); setStep(1);
+        emailInput.value = userEmail; sendBtn.disabled = false; sendBtn.textContent = 'Получить код';
+        clearCode(); setMsg('', '');
+        emailInput.focus();
     }
+    setStep(1); renderPips();
 
     let welcomeTimer = null, welcomeActive = false;
     function showWelcome(balance) {
@@ -1032,7 +1187,7 @@ HTML_TEMPLATE = """
     var vs = 'нет свойства';
     if (tg && tg.isVerticalSwipesEnabled !== undefined) vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     var rows = [
-      row('BUILD', '26.12-21'), row('url', location.href),
+      row('BUILD', '26.12-22'), row('url', location.href),
       row('platform', tg ? tg.platform : '?'), row('version', tg ? tg.version : '?'),
       row('isFullscreen', tg && tg.isFullscreen !== undefined ? tg.isFullscreen : 'нет свойства'),
       row('verticalSwipes', vs),
@@ -1078,3 +1233,4 @@ async def root():
             "Expires": "0",
         },
     )
+    
