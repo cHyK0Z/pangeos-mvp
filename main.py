@@ -13,7 +13,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
-BUILD = "26.12-16"
+BUILD = "26.12-17"
 
 PROMO_BONUS = 1500
 PROMO_COUNT = 4
@@ -133,11 +133,11 @@ HTML_TEMPLATE = """
     <title>PanGeos</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;600&display=swap" rel="stylesheet">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none;
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-weight: 300; }
+            font-family: 'Inter Tight', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-weight: 300; }
         body, html { width: 100%; height: 100vh; background-color: #000; color: white;
             overflow: hidden; position: fixed; top: 0; left: 0; overscroll-behavior: none; touch-action: none; }
         #app-container { width: 100%; height: 100%; position: relative; background: #000; overflow: hidden; contain: strict; }
@@ -181,7 +181,7 @@ HTML_TEMPLATE = """
         .slide-fallback::after { content: attr(data-num); position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 96px; color: #ffc94d; opacity: .8; }
         .promo-num-box { position: absolute; left: var(--pz-l); top: var(--pz-t); width: var(--pz-w); height: var(--pz-h);
             display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 4; overflow: visible; }
-        .promo-num { font-weight: 600; color: #0ef426; line-height: 1; font-variant-numeric: tabular-nums;
+        .promo-num { font-family: 'Inter Tight', sans-serif; font-weight: 600; color: #0ef426; line-height: 1; font-variant-numeric: tabular-nums;
             letter-spacing: .02em; text-shadow: 0 0 18px rgba(14,244,38,.35); white-space: nowrap; display: block; }
         .promo-dots { position: absolute; bottom: env(safe-area-inset-bottom, 0px); left: 0; width: 100%; display: flex; justify-content: center;
             z-index: 5; pointer-events: none; transition: opacity .3s ease; }
@@ -217,7 +217,7 @@ HTML_TEMPLATE = """
         #welcome-screen { z-index: 65; background: #000; cursor: pointer; overflow: hidden; }
         .reg-num-box { position: absolute; left: 36.4%; top: 49.3%; width: 27.2%; height: 3.9%;
             display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 4; }
-        #reg-num { font-weight: 600; color: #0ef426; line-height: 1; font-variant-numeric: tabular-nums;
+        #reg-num { font-family: 'Inter Tight', sans-serif; font-weight: 600; color: #0ef426; line-height: 1; font-variant-numeric: tabular-nums;
             letter-spacing: .02em; text-shadow: 0 0 18px rgba(14,244,38,.35); white-space: nowrap; }
 
         .section { justify-content: flex-start; background: radial-gradient(circle at 50% 0%, #101c0c 0%, #0a0a0a 60%); }
@@ -429,7 +429,7 @@ HTML_TEMPLATE = """
         <div class="sec-dots"><div class="dots dots-clickable" id="nw-dots"></div></div>
     </div>
 </div>
-<div class="global-build">сборка 26.12 · 16</div>
+<div class="global-build">сборка 26.12 · 17</div>
 <div id="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button id="toast-undo" onclick="undoLast()" style="display:none">Отменить</button></div>
 
 <div id="cal-panel">
@@ -606,7 +606,6 @@ HTML_TEMPLATE = """
         }
     });
 
-    /* Одна системная цифра на слайд. Зона увеличена ~на 50% и опущена к рамке эскиза. */
     let promoBonus = 1500;
     const DEFAULT_ZONE = { l: 36.0, t: 86.6, w: 28.0, h: 4.3 };
     let zone = Object.assign({}, DEFAULT_ZONE);
@@ -997,7 +996,7 @@ HTML_TEMPLATE = """
 (function () {
   var tg = window.Telegram && window.Telegram.WebApp;
   var box = document.createElement('div');
-  box.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99999;max-width:92vw;background:rgba(0,0,0,0.88);color:#7CFC00;font:300 12px/1.6 Inter, sans-serif;padding:10px 12px;border:1px solid #7CFC00;border-radius:8px;display:none;white-space:pre-wrap;';
+  box.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99999;max-width:92vw;background:rgba(0,0,0,0.88);color:#7CFC00;font:300 12px/1.6 "Inter Tight", sans-serif;padding:10px 12px;border:1px solid #7CFC00;border-radius:8px;display:none;white-space:pre-wrap;';
   document.body.appendChild(box);
   var txt = document.createElement('div');
   box.appendChild(txt);
@@ -1012,7 +1011,7 @@ HTML_TEMPLATE = """
     var vs = 'нет свойства';
     if (tg && tg.isVerticalSwipesEnabled !== undefined) vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     var rows = [
-      row('BUILD', '26.12-16'), row('url', location.href),
+      row('BUILD', '26.12-17'), row('url', location.href),
       row('platform', tg ? tg.platform : '?'), row('version', tg ? tg.version : '?'),
       row('isFullscreen', tg && tg.isFullscreen !== undefined ? tg.isFullscreen : 'нет свойства'),
       row('verticalSwipes', vs),
