@@ -13,7 +13,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
-BUILD = "26.12-18"
+BUILD = "26.12-19"
 
 PROMO_BONUS = 1500
 PROMO_COUNT = 4
@@ -429,11 +429,12 @@ HTML_TEMPLATE = """
         <div class="sec-dots"><div class="dots dots-clickable" id="nw-dots"></div></div>
     </div>
 </div>
-<div class="global-build">сборка 26.12 · 18</div>
+<div class="global-build">сборка 26.12 · 19</div>
 <div id="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button id="toast-undo" onclick="undoLast()" style="display:none">Отменить</button></div>
 
 <div id="cal-panel">
     <div class="cal-title">Калибровка зоны +1500</div>
+    <div class="cal-row"><span class="cal-l">size %</span><input type="range" id="cal-s" min="50" max="300" step="1"><span class="cal-v" id="cal-sv"></span></div>
     <div class="cal-row"><span class="cal-l">left %</span><input type="range" id="cal-l" min="0" max="90" step="0.1"><span class="cal-v" id="cal-lv"></span></div>
     <div class="cal-row"><span class="cal-l">top %</span><input type="range" id="cal-t" min="0" max="95" step="0.1"><span class="cal-v" id="cal-tv"></span></div>
     <div class="cal-row"><span class="cal-l">width %</span><input type="range" id="cal-w" min="5" max="100" step="0.1"><span class="cal-v" id="cal-wv"></span></div>
@@ -606,17 +607,33 @@ HTML_TEMPLATE = """
         }
     });
 
-    /* Зона +1500: размер увеличен на 70%, поднята вверх на высоту прежней цифры. */
+    /* Размер +1500 задаётся ЯВНО от viewport и множителя size% (по умолчанию 170 = +70%),
+       без авто-уменьшения под рамку — рамка служит только якорем позиции. */
     let promoBonus = 1500;
-    const DEFAULT_ZONE = { l: 26.2, t: 82.3, w: 47.6, h: 7.31 };
+    const DEFAULT_ZONE = { l: 26.2, t: 82.3, w: 47.6, h: 7.31, s: 170 };
     let zone = Object.assign({}, DEFAULT_ZONE);
-    try { const z = JSON.parse(localStorage.getItem('pangeos_promo_zone_v4')); if (z && typeof z.l === 'number') zone = z; } catch (e) {}
+    try { const z = JSON.parse(localStorage.getItem('pangeos_promo_zone_v5')); if (z && typeof z.l === 'number') zone = Object.assign({}, DEFAULT_ZONE, z); } catch (e) {}
     function applyZone() {
         const r = document.documentElement.style;
         r.setProperty('--pz-l', zone.l + '%');
         r.setProperty('--pz-t', zone.t + '%');
         r.setProperty('--pz-w', zone.w + '%');
         r.setProperty('--pz-h', zone.h + '%');
+    }
+    function promoBaseSize() {
+        return Math.min(window.innerHeight * 0.040, window.innerWidth * 0.088);
+    }
+    function fitPromoNumbers() {
+        const base = promoBaseSize();
+        const maxByWidth = (window.innerWidth * 0.92) / 3.1;
+        document.querySelectorAll('.promo-num-box').forEach(box => {
+            const el = box.querySelector('.promo-num');
+            if (!el) return;
+            el.textContent = '+' + promoBonus;
+            let size = base * ((zone.s || 170) / 100);
+            if (size > maxByWidth) size = maxByWidth;
+            el.style.fontSize = size.toFixed(1) + 'px';
+        });
     }
     function fitInto(box, el, text, fill) {
         el.textContent = text;
@@ -630,12 +647,6 @@ HTML_TEMPLATE = """
             el.style.fontSize = size + 'px';
             guard++;
         }
-    }
-    function fitPromoNumbers() {
-        document.querySelectorAll('.promo-num-box').forEach(box => {
-            const el = box.querySelector('.promo-num');
-            if (el) fitInto(box, el, '+' + promoBonus, 0.92);
-        });
     }
     let welcomeBalance = 7000;
     const regNumBox = document.querySelector('.reg-num-box');
@@ -654,14 +665,14 @@ HTML_TEMPLATE = """
     const calPanel = document.getElementById('cal-panel');
     const calPreview = document.getElementById('cal-preview');
     const calOut = document.getElementById('cal-out');
-    const calInputs = { l: document.getElementById('cal-l'), t: document.getElementById('cal-t'), w: document.getElementById('cal-w'), h: document.getElementById('cal-h') };
-    const calVals = { l: document.getElementById('cal-lv'), t: document.getElementById('cal-tv'), w: document.getElementById('cal-wv'), h: document.getElementById('cal-hv') };
+    const calInputs = { s: document.getElementById('cal-s'), l: document.getElementById('cal-l'), t: document.getElementById('cal-t'), w: document.getElementById('cal-w'), h: document.getElementById('cal-h') };
+    const calVals = { s: document.getElementById('cal-sv'), l: document.getElementById('cal-lv'), t: document.getElementById('cal-tv'), w: document.getElementById('cal-wv'), h: document.getElementById('cal-hv') };
     function calSync() {
-        Object.keys(calInputs).forEach(k => { calInputs[k].value = zone[k]; calVals[k].textContent = zone[k].toFixed(1); });
+        Object.keys(calInputs).forEach(k => { calInputs[k].value = zone[k]; calVals[k].textContent = (k === 's' ? Math.round(zone[k]) : zone[k].toFixed(1)); });
         calOut.value = JSON.stringify(zone);
         applyZone();
         fitPromoNumbers();
-        try { localStorage.setItem('pangeos_promo_zone_v4', JSON.stringify(zone)); } catch (e) {}
+        try { localStorage.setItem('pangeos_promo_zone_v5', JSON.stringify(zone)); } catch (e) {}
     }
     Object.keys(calInputs).forEach(k => {
         calInputs[k].addEventListener('input', () => { zone[k] = parseFloat(calInputs[k].value); calSync(); });
@@ -1012,7 +1023,7 @@ HTML_TEMPLATE = """
     var vs = 'нет свойства';
     if (tg && tg.isVerticalSwipesEnabled !== undefined) vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     var rows = [
-      row('BUILD', '26.12-18'), row('url', location.href),
+      row('BUILD', '26.12-19'), row('url', location.href),
       row('platform', tg ? tg.platform : '?'), row('version', tg ? tg.version : '?'),
       row('isFullscreen', tg && tg.isFullscreen !== undefined ? tg.isFullscreen : 'нет свойства'),
       row('verticalSwipes', vs),
