@@ -13,7 +13,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
-BUILD = "26.12-17"
+BUILD = "26.12-18"
 
 PROMO_BONUS = 1500
 PROMO_COUNT = 4
@@ -147,7 +147,7 @@ HTML_TEMPLATE = """
             font-size: 11px; color: #c9c9c9; background: rgba(0,0,0,.62); border: 1px solid rgba(255,255,255,.14);
             padding: 4px 9px; border-radius: 999px; pointer-events: none; letter-spacing: .05em; }
 
-        :root { --ind: 255,255,255; --pz-l: 36%; --pz-t: 86.6%; --pz-w: 28%; --pz-h: 4.3%; }
+        :root { --ind: 255,255,255; --pz-l: 26.2%; --pz-t: 82.3%; --pz-w: 47.6%; --pz-h: 7.31%; }
         .dots { display: flex; gap: 7px; justify-content: center; align-items: center;
             padding: 8px 13px; border-radius: 999px;
             background: linear-gradient(180deg, rgba(var(--ind),.14), rgba(var(--ind),.06)), rgba(18,18,18,.55);
@@ -429,7 +429,7 @@ HTML_TEMPLATE = """
         <div class="sec-dots"><div class="dots dots-clickable" id="nw-dots"></div></div>
     </div>
 </div>
-<div class="global-build">сборка 26.12 · 17</div>
+<div class="global-build">сборка 26.12 · 18</div>
 <div id="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button id="toast-undo" onclick="undoLast()" style="display:none">Отменить</button></div>
 
 <div id="cal-panel">
@@ -606,10 +606,11 @@ HTML_TEMPLATE = """
         }
     });
 
+    /* Зона +1500: размер увеличен на 70%, поднята вверх на высоту прежней цифры. */
     let promoBonus = 1500;
-    const DEFAULT_ZONE = { l: 36.0, t: 86.6, w: 28.0, h: 4.3 };
+    const DEFAULT_ZONE = { l: 26.2, t: 82.3, w: 47.6, h: 7.31 };
     let zone = Object.assign({}, DEFAULT_ZONE);
-    try { const z = JSON.parse(localStorage.getItem('pangeos_promo_zone_v3')); if (z && typeof z.l === 'number') zone = z; } catch (e) {}
+    try { const z = JSON.parse(localStorage.getItem('pangeos_promo_zone_v4')); if (z && typeof z.l === 'number') zone = z; } catch (e) {}
     function applyZone() {
         const r = document.documentElement.style;
         r.setProperty('--pz-l', zone.l + '%');
@@ -660,7 +661,7 @@ HTML_TEMPLATE = """
         calOut.value = JSON.stringify(zone);
         applyZone();
         fitPromoNumbers();
-        try { localStorage.setItem('pangeos_promo_zone_v3', JSON.stringify(zone)); } catch (e) {}
+        try { localStorage.setItem('pangeos_promo_zone_v4', JSON.stringify(zone)); } catch (e) {}
     }
     Object.keys(calInputs).forEach(k => {
         calInputs[k].addEventListener('input', () => { zone[k] = parseFloat(calInputs[k].value); calSync(); });
@@ -1011,7 +1012,7 @@ HTML_TEMPLATE = """
     var vs = 'нет свойства';
     if (tg && tg.isVerticalSwipesEnabled !== undefined) vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     var rows = [
-      row('BUILD', '26.12-17'), row('url', location.href),
+      row('BUILD', '26.12-18'), row('url', location.href),
       row('platform', tg ? tg.platform : '?'), row('version', tg ? tg.version : '?'),
       row('isFullscreen', tg && tg.isFullscreen !== undefined ? tg.isFullscreen : 'нет свойства'),
       row('verticalSwipes', vs),
