@@ -13,7 +13,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
-BUILD = "26.12-6"
+BUILD = "26.12-7"
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 CODE_RE = re.compile(r"^\d{6}$")
@@ -136,11 +136,12 @@ HTML_TEMPLATE = """
             padding: 4px 9px; border-radius: 999px; pointer-events: none; letter-spacing: .05em; }
         #splash-screen { z-index: 100; background: #000; }
         video { width: 100%; height: 100%; object-fit: cover; }
-        #promo-slider { z-index: 90; position: relative; width: 100%; height: 100%; touch-action: pan-x; }
-        .slide { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: translateX(100%); transition: transform 0.3s ease-out; pointer-events: none; }
-        .slide.active { transform: translateX(0); pointer-events: auto; z-index: 2; }
-        .slide.prev { transform: translateX(-100%); z-index: 1; }
-        .slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+        /* Лента слайдов: обе страницы движутся как единое целое */
+        #promo-slider { z-index: 90; position: relative; width: 100%; height: 100%; touch-action: pan-x; overflow: hidden; }
+        #promo-track { position: absolute; inset: 0; will-change: transform; }
+        .slide { position: absolute; top: 0; width: 100%; height: 100%; overflow: hidden; box-shadow: -18px 0 44px rgba(0,0,0,.6); }
+        .slide img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
         .slide-fallback { background: radial-gradient(circle at 50% 35%, #10240c 0%, #000 75%); }
         .slide-fallback::after { content: attr(data-num); position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 96px; color: #ffc94d; opacity: .8; }
         .promo-dots { position: absolute; bottom: calc(5% + env(safe-area-inset-bottom, 0px)); left: 0; width: 100%; display: flex; justify-content: center; gap: 8px; z-index: 5; pointer-events: none; }
@@ -226,10 +227,12 @@ HTML_TEMPLATE = """
         <video id="splash-video" autoplay muted playsinline><source src="/static/splash_logo.webm" type="video/webm"></video>
     </div>
     <div id="promo-slider" class="screen">
-        <div class="slide active"><img src="/static/promo_01.webp"></div>
-        <div class="slide"><img src="/static/promo_02.webp"></div>
-        <div class="slide"><img src="/static/promo_03.webp"></div>
-        <div class="slide"><img src="/static/promo_04.webp"></div>
+        <div id="promo-track">
+            <div class="slide"><img src="/static/promo_01.webp" alt=""></div>
+            <div class="slide"><img src="/static/promo_02.webp" alt=""></div>
+            <div class="slide"><img src="/static/promo_03.webp" alt=""></div>
+            <div class="slide"><img src="/static/promo_04.webp" alt=""></div>
+        </div>
         <div class="promo-dots" id="promo-dots"><span class="dot active"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
     </div>
     <div id="final-banner" class="screen" onclick="nextScreen('reg-form')">
@@ -287,7 +290,7 @@ HTML_TEMPLATE = """
         <div class="hub-note">Главная страница: разделы подключаются следующим шагом</div>
     </div>
 </div>
-<div class="global-build">сборка 26.12 · 6</div>
+<div class="global-build">сборка 26.12 · 7</div>
 
 <script>
     const tg = window.Telegram.WebApp;
@@ -313,7 +316,7 @@ HTML_TEMPLATE = """
     document.getElementById('splash-screen').addEventListener('click', leaveSplash);
     setTimeout(leaveSplash, 4000);
 
-    document.querySelectorAll('.slide img').forEach((img, i) => {
+    document.querySelectorAll('#promo-track .slide img').forEach((img, i) => {
         img.addEventListener('error', () => {
             img.style.display = 'none';
             img.parentElement.classList.add('slide-fallback');
@@ -321,36 +324,102 @@ HTML_TEMPLATE = """
         });
     });
 
-    const dots = document.querySelectorAll('#promo-dots .dot');
-    function updateDots() {
-        dots.forEach((d, i) => d.classList.toggle('active', i === currentSlide));
+    /* Переиспользуемый движок ленты: палец 1:1, порог 80%, заморозка ниже порога.
+       Будет применён к ярлыкам активов в Портфеле и Рынке. */
+    function createSwipeTrack(opts) {
+        const container = opts.container;
+        const track = opts.track;
+        const slides = Array.prototype.slice.call(track.children);
+        const TH = opts.threshold || 0.8;
+        let index = 0, offset = 0, base = 0, startX = 0, W = container.clientWidth;
+        let mode = 'idle';
+
+        function layout() {
+            slides.forEach((s, i) => { s.style.left = ((i - index) * 100) + '%'; });
+        }
+        function paint(anim) {
+            track.style.transition = anim ? 'transform .3s cubic-bezier(.22,.61,.36,1)' : 'none';
+            track.style.transform = 'translate3d(' + (-offset) + 'px,0,0)';
+        }
+        function setOffset(v, anim) {
+            offset = Math.max(0, Math.min(W, v));
+            paint(anim);
+        }
+        function commit() {
+            if (mode === 'anim') return;
+            mode = 'anim';
+            setOffset(W, true);
+            let settled = false;
+            function done() {
+                if (settled) return;
+                settled = true;
+                clearTimeout(fb);
+                track.removeEventListener('transitionend', done);
+                index++;
+                offset = 0;
+                if (index >= slides.length) {
+                    mode = 'idle';
+                    if (opts.onEnd) opts.onEnd();
+                    return;
+                }
+                layout();
+                paint(false);
+                mode = 'idle';
+                if (opts.onChange) opts.onChange(index);
+            }
+            const fb = setTimeout(done, 380);
+            track.addEventListener('transitionend', done);
+        }
+        function release() {
+            if (mode !== 'drag') return;
+            if (offset >= W * TH) commit();
+            else mode = 'idle'; /* заморозка: страница остаётся где остановилась */
+        }
+
+        container.addEventListener('touchstart', e => {
+            if (mode !== 'idle' || e.touches.length > 1) return;
+            W = container.clientWidth;
+            mode = 'drag';
+            startX = e.touches[0].clientX;
+            base = offset;
+            track.style.transition = 'none';
+        }, { passive: true });
+        container.addEventListener('touchmove', e => {
+            if (mode !== 'drag') return;
+            e.preventDefault();
+            const d = startX - e.touches[0].clientX;
+            setOffset(base + d, false);
+            if (offset >= W * TH) commit();
+        }, { passive: false });
+        container.addEventListener('touchend', release, { passive: true });
+        container.addEventListener('touchcancel', release, { passive: true });
+        window.addEventListener('resize', () => {
+            W = container.clientWidth;
+            offset = Math.min(offset, W);
+            layout();
+            paint(false);
+        });
+
+        layout();
+        paint(false);
+        return {
+            get index() { return index; },
+            get offset() { return offset; },
+            reset() { index = 0; offset = 0; layout(); paint(false); if (opts.onChange) opts.onChange(0); }
+        };
     }
 
-    let startX = 0, startY = 0, currentSlide = 0;
-    const slides = document.querySelectorAll('#promo-slider .slide');
-    const totalSlides = slides.length;
-    const slider = document.getElementById('promo-slider');
-    slider.addEventListener('touchstart', e => {
-        startX = e.touches[0].clientX;
-        startY = e.touches[0].clientY;
-    }, {passive: false});
-    slider.addEventListener('touchend', e => {
-        const endX = e.changedTouches[0].clientX;
-        const endY = e.changedTouches[0].clientY;
-        const diffX = startX - endX;
-        const diffY = Math.abs(startY - endY);
-        if (diffX > 50 && diffX > diffY) {
-            if (currentSlide < totalSlides - 1) {
-                slides[currentSlide].classList.remove('active');
-                slides[currentSlide].classList.add('prev');
-                currentSlide++;
-                slides[currentSlide].classList.add('active');
-                updateDots();
-            } else {
-                nextScreen('final-banner');
-            }
-        }
-    }, {passive: false});
+    const dots = document.querySelectorAll('#promo-dots .dot');
+    function updateDots(i) {
+        dots.forEach((d, k) => d.classList.toggle('active', k === i));
+    }
+    const promo = createSwipeTrack({
+        container: document.getElementById('promo-slider'),
+        track: document.getElementById('promo-track'),
+        threshold: 0.8,
+        onChange: updateDots,
+        onEnd: () => nextScreen('final-banner')
+    });
 
     let userEmail = "";
     let attemptsLeft = 3;
@@ -568,7 +637,7 @@ HTML_TEMPLATE = """
       vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     }
     var rows = [
-      row('BUILD', '26.12-6'),
+      row('BUILD', '26.12-7'),
       row('url', location.href),
       row('platform', tg ? tg.platform : '?'),
       row('version', tg ? tg.version : '?'),
