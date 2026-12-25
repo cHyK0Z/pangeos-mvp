@@ -13,7 +13,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
-BUILD = "26.12-12"
+BUILD = "26.12-13"
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 CODE_RE = re.compile(r"^\d{6}$")
@@ -119,7 +119,7 @@ HTML_TEMPLATE = """
     <title>PanGeos</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;600&display=swap" rel="stylesheet">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none;
@@ -127,14 +127,13 @@ HTML_TEMPLATE = """
         body, html { width: 100%; height: 100vh; background-color: #000; color: white;
             overflow: hidden; position: fixed; top: 0; left: 0; overscroll-behavior: none; touch-action: none; }
         #app-container { width: 100%; height: 100%; position: relative; background: #000; overflow: hidden; contain: strict; }
-        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; align-items: center; justify-content: center; }
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; align-items: center; justify-content: center; opacity: 1; }
         .screen.active { display: flex; }
         .global-build { position: fixed; right: 10px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 99998;
             font-size: 11px; color: #c9c9c9; background: rgba(0,0,0,.62); border: 1px solid rgba(255,255,255,.14);
             padding: 4px 9px; border-radius: 999px; pointer-events: none; letter-spacing: .05em; }
 
-        /* Системный индикатор страниц: ОДИН серый цвет для пилюли, точек и активной капсулы.
-           Текущая страница отличается только жирностью (шириной), не цветом. */
+        /* Системный индикатор страниц: один серый цвет; текущая страница жирнее */
         :root { --ind: 255,255,255; }
         .dots { display: flex; gap: 7px; justify-content: center; align-items: center;
             padding: 8px 13px; border-radius: 999px;
@@ -148,6 +147,17 @@ HTML_TEMPLATE = """
         .dots-clickable .dot { cursor: pointer; touch-action: manipulation; }
         .dots-clickable .dot:not(.active):hover { background: rgba(var(--ind),.7); }
 
+        /* Полноэкранные авторские страницы */
+        .full-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;
+            pointer-events: none; transition: transform .12s ease; }
+        .art-fallback { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+            gap: 14px; text-align: center; padding: 24px; background: radial-gradient(circle at 50% 30%, #14260f 0%, #000 72%); z-index: 3; }
+        .art-fallback.show { display: flex; }
+        .fb-title { font-size: 30px; color: #ffc94d; }
+        .fb-sub { font-size: 13px; color: #8a8a8a; }
+        .fb-btn { width: auto; padding: 14px 28px; background: linear-gradient(135deg, #ffc94d, #ff9d2e); color: #1a1206;
+            border: none; border-radius: 14px; font-size: 16px; cursor: pointer; touch-action: manipulation; }
+
         #splash-screen { z-index: 100; background: #000; }
         video { width: 100%; height: 100%; object-fit: cover; }
 
@@ -159,13 +169,12 @@ HTML_TEMPLATE = """
         .slide-fallback::after { content: attr(data-num); position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 96px; color: #ffc94d; opacity: .8; }
         .promo-dots { position: absolute; bottom: env(safe-area-inset-bottom, 0px); left: 0; width: 100%; display: flex; justify-content: center; z-index: 5; pointer-events: none; }
 
-        #final-banner { z-index: 80; background: radial-gradient(circle at 50% 28%, #14260f 0%, #050505 70%); cursor: pointer; }
-        .banner-eyebrow { color: #7ed957; letter-spacing: .35em; font-size: 11px; text-transform: uppercase; margin-bottom: 14px; }
-        .banner-title { font-size: 56px; color: #ffc94d; text-shadow: 0 0 32px rgba(255,201,77,.4); letter-spacing: .01em; }
-        .banner-sub { color: #cfcfcf; font-size: 15px; margin-top: 10px; text-align: center; padding: 0 32px; }
-        .banner-bonus { margin-top: 26px; padding: 8px 18px; border: 1px solid rgba(126,217,87,.5); border-radius: 999px; color: #7ed957; font-size: 14px; background: rgba(126,217,87,.08); }
-        .banner-btn { margin-top: 22px; width: auto; padding: 16px 34px; background: linear-gradient(135deg, #ffc94d, #ff9d2e); color: #1a1206; font-size: 17px; border-radius: 14px; box-shadow: 0 8px 28px rgba(255,157,46,.35); letter-spacing: .02em; }
-        .banner-btn:active { transform: scale(.97); }
+        /* Финальный баннер: авторский рисунок + невидимая зона кнопки по эскизу */
+        #final-banner { z-index: 80; background: #000; }
+        #final-banner:active .full-art { transform: scale(.995); }
+        .tap-zone-reg { position: absolute; left: 17%; top: 50.1%; width: 67.6%; height: 9.8%;
+            cursor: pointer; touch-action: manipulation; border-radius: 26px; z-index: 4; }
+        .tap-zone-reg:focus-visible { outline: 2px solid #7ed957; outline-offset: 3px; }
 
         #reg-form { z-index: 70; background: #111; padding: 24px 20px calc(24px + env(safe-area-inset-bottom, 0px));
             justify-content: flex-start; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ffc94d rgba(255,255,255,.06); }
@@ -188,31 +197,12 @@ HTML_TEMPLATE = """
         .btn-secondary:disabled { background: #1d1d1d; color: #777; }
         .link-btn { margin-top: 14px; color: #8ab4ff; font-size: 14px; padding: 8px 12px; cursor: pointer; touch-action: manipulation; }
 
-        #welcome-screen { z-index: 65; background: radial-gradient(circle at 50% 30%, #14260f 0%, #000 72%); cursor: pointer; overflow: hidden; }
-        #welcome-art { position: absolute; inset: 0; background-size: cover; background-position: center; pointer-events: none; }
-        .w-aurora { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; filter: blur(60px); opacity: .35; pointer-events: none; }
-        .w-aurora.a1 { background: radial-gradient(circle, rgba(126,217,87,.5), transparent 60%); top: -30vmax; left: -20vmax; animation: drift1 9s ease-in-out infinite alternate; }
-        .w-aurora.a2 { background: radial-gradient(circle, rgba(255,157,46,.4), transparent 60%); bottom: -35vmax; right: -25vmax; animation: drift2 11s ease-in-out infinite alternate; }
-        @keyframes drift1 { from { transform: translate(0,0) scale(1); } to { transform: translate(8vmax,6vmax) scale(1.15); } }
-        @keyframes drift2 { from { transform: translate(0,0) scale(1.1); } to { transform: translate(-7vmax,-5vmax) scale(.95); } }
-        .w-coins { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
-        .w-coin { position: absolute; top: -12%; border-radius: 50%;
-            background: radial-gradient(circle at 35% 30%, #ffe9a8, #ffc94d 55%, #b8791a 92%);
-            box-shadow: 0 0 14px rgba(255,201,77,.55), inset 0 0 0 2px rgba(120,70,10,.5), inset 0 -4px 8px rgba(120,70,10,.35);
-            animation: coinFall linear forwards; }
-        .w-coin img { width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 50%; }
-        .w-coin.still { animation: none; opacity: .9; }
-        @keyframes coinFall { 0% { transform: translateY(0) rotate(0deg); opacity: 0; } 8% { opacity: 1; } 100% { transform: translateY(125vh) rotate(720deg); opacity: .9; } }
-        .welcome-card { position: relative; text-align: center; padding: 24px; z-index: 2; animation: riseIn .55s cubic-bezier(.2,.7,.2,1) both; }
-        .w-eyebrow { color: #7ed957; letter-spacing: .3em; font-size: 11px; text-transform: uppercase; }
-        .w-sum { font-size: 76px; margin: 14px 0 4px; background: linear-gradient(180deg, #ffe9a8, #ffc94d 45%, #ff9d2e); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: 0 0 44px rgba(255,201,77,.35); font-variant-numeric: tabular-nums; }
-        .w-sub { color: #e6e6e6; font-size: 16px; }
-        .w-chips { display: flex; gap: 10px; justify-content: center; margin-top: 22px; flex-wrap: wrap; }
-        .chip { padding: 7px 14px; border-radius: 999px; font-size: 13px; border: 1px solid rgba(126,217,87,.45); color: #7ed957; background: rgba(126,217,87,.08); }
-        .chip-gold { border-color: rgba(255,201,77,.5); color: #ffc94d; background: rgba(255,201,77,.08); }
-        .w-progress { width: 180px; height: 3px; margin: 26px auto 0; background: rgba(255,255,255,.12); border-radius: 2px; overflow: hidden; }
-        .w-progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #7ed957, #ffc94d); }
-        .w-hint { margin-top: 12px; color: #666; font-size: 12px; }
+        /* Экран завершения регистрации: авторский рисунок + цифра в рамке эскиза */
+        #welcome-screen { z-index: 65; background: #000; cursor: pointer; overflow: hidden; }
+        .reg-num-box { position: absolute; left: 36.4%; top: 49.3%; width: 27.2%; height: 3.9%;
+            display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 4; }
+        #reg-num { font-weight: 600; color: #0ef426; line-height: 1; font-variant-numeric: tabular-nums;
+            letter-spacing: .02em; text-shadow: 0 0 18px rgba(14,244,38,.35); white-space: nowrap; }
 
         /* Разделы: шапка, лента страниц, точки-переходы */
         .section { justify-content: flex-start; background: radial-gradient(circle at 50% 0%, #101c0c 0%, #0a0a0a 60%); }
@@ -272,19 +262,15 @@ HTML_TEMPLATE = """
         .impact-chip { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #cfcfcf;
             padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); }
 
+        /* Главное меню: авторский рисунок-заглушка + временная навигация разделов */
         #game-screen { z-index: 60; background: radial-gradient(circle at 50% 20%, #101c0c 0%, #0a0a0a 70%); }
-        #main-art { position: absolute; inset: 0; background-size: cover; background-position: center; pointer-events: none; }
-        .hub-card { position: relative; text-align: center; padding: 26px 40px; border: 1px solid rgba(255,201,77,.35); border-radius: 20px; background: rgba(10,10,10,.72); box-shadow: 0 0 40px rgba(255,201,77,.12); animation: riseIn .55s cubic-bezier(.2,.7,.2,1) both; }
-        .hub-label { color: #8a8a8a; font-size: 12px; letter-spacing: .3em; text-transform: uppercase; }
-        .hub-sum { font-size: 48px; color: #ffc94d; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
-        .hub-sub { color: #cfcfcf; font-size: 14px; }
-        .nav-grid { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; max-width: 430px; margin-top: 22px; padding: 0 16px; }
-        .nav-btn { padding: 16px 6px; background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.12); border-radius: 16px;
-            display: flex; flex-direction: column; align-items: center; gap: 8px; color: #e6e6e6; }
-        .nav-btn:active { transform: scale(.96); background: rgba(255,255,255,.08); }
-        .nav-ico { width: 26px; height: 26px; }
-        .nav-l { font-size: 14px; }
-        .nav-s { font-size: 11px; color: #8a8a8a; }
+        .temp-nav { position: absolute; left: 0; right: 0; bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+            display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; z-index: 6; padding: 0 12px; }
+        .temp-pill { width: auto; padding: 8px 13px; border-radius: 999px; background: rgba(18,18,18,.6);
+            border: 1px solid rgba(255,255,255,.3); color: #cfcfcf; font-size: 12px; cursor: pointer; touch-action: manipulation;
+            backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+        .temp-pill:active { transform: scale(.96); }
+        .temp-pill.balance { color: #ffc94d; border-color: rgba(255,201,77,.45); cursor: default; font-variant-numeric: tabular-nums; }
 
         #toast { position: fixed; left: 50%; transform: translate(-50%, 20px); bottom: calc(64px + env(safe-area-inset-bottom, 0px));
             z-index: 99997; display: flex; align-items: center; gap: 12px; max-width: 92vw;
@@ -298,7 +284,7 @@ HTML_TEMPLATE = """
         #toast-undo { width: auto; padding: 7px 12px; font-size: 13px; background: rgba(138,180,255,.14); border: 1px solid rgba(138,180,255,.5); color: #8ab4ff; border-radius: 999px; }
 
         @keyframes riseIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-        @media (prefers-reduced-motion: reduce) { .w-aurora, .reg-inner, .welcome-card, .hub-card { animation: none; } }
+        @media (prefers-reduced-motion: reduce) { .reg-inner, .full-art { animation: none; transition: none; } }
     </style>
 </head>
 <body>
@@ -315,12 +301,17 @@ HTML_TEMPLATE = """
         </div>
         <div class="promo-dots"><div class="dots" id="promo-dots-inner"></div></div>
     </div>
-    <div id="final-banner" class="screen" onclick="nextScreen('reg-form')">
-        <div class="banner-eyebrow">экономический симулятор</div>
-        <h1 class="banner-title">PanGeos</h1>
-        <div class="banner-sub">Ваш стартовый капитал уже ждёт внутри</div>
-        <div class="banner-bonus">+1000 монет за вход</div>
-        <button class="banner-btn" onclick="nextScreen('reg-form')">Вот нежданчик... вступаю!</button>
+    <div id="final-banner" class="screen">
+        <img class="full-art" src="/static/go_to_register.webp" alt=""
+             onerror="this.style.display='none';document.getElementById('fb-banner').classList.add('show');">
+        <div class="tap-zone-reg" role="button" tabindex="0" aria-label="Вот нежданчик... захожу! — перейти к регистрации"
+             onclick="nextScreen('reg-form')"
+             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();nextScreen('reg-form');}"></div>
+        <div id="fb-banner" class="art-fallback">
+            <div class="fb-title">PanGeos</div>
+            <div class="fb-sub">go_to_register.webp не загружен</div>
+            <button class="fb-btn" onclick="nextScreen('reg-form')">Вот нежданчик... захожу!</button>
+        </div>
     </div>
     <div id="reg-form" class="screen">
         <div class="reg-inner">
@@ -344,40 +335,27 @@ HTML_TEMPLATE = """
         </div>
     </div>
     <div id="welcome-screen" class="screen" onclick="skipWelcome()">
-        <div id="welcome-art"></div>
-        <div class="w-aurora a1"></div>
-        <div class="w-aurora a2"></div>
-        <div class="w-coins" id="w-coins"></div>
-        <div class="welcome-card">
-            <div class="w-eyebrow">добро пожаловать в PanGeos</div>
-            <div class="w-sum" id="welcome-sum">0</div>
-            <div class="w-sub">монет зачислено на ваш баланс</div>
-            <div class="w-chips"><span class="chip">4 промо × 1500</span><span class="chip chip-gold">+1000 за вход</span></div>
-            <div class="w-progress"><div class="w-progress-fill" id="w-progress-fill"></div></div>
-            <div class="w-hint">нажмите, чтобы продолжить</div>
+        <img class="full-art" src="/static/reg_complete.webp" alt=""
+             onerror="this.style.display='none';document.getElementById('fb-welcome').classList.add('show');">
+        <div class="reg-num-box"><span id="reg-num">7000</span></div>
+        <div id="fb-welcome" class="art-fallback">
+            <div class="fb-title">Регистрация завершена</div>
+            <div class="fb-sub">reg_complete.webp не загружен</div>
         </div>
     </div>
 
     <div id="game-screen" class="screen">
-        <div id="main-art"></div>
-        <div class="hub-card">
-            <div class="hub-label">ваш баланс</div>
-            <div class="hub-sum" id="game-balance">7 000</div>
-            <div class="hub-sub">монет</div>
+        <img class="full-art" src="/static/main_menu.webp" alt=""
+             onerror="this.style.display='none';document.getElementById('fb-main').classList.add('show');">
+        <div id="fb-main" class="art-fallback">
+            <div class="fb-title">PanGeos</div>
+            <div class="fb-sub">main_menu.webp не загружен</div>
         </div>
-        <div class="nav-grid">
-            <button class="nav-btn" onclick="openSection('market')">
-                <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="#7ed957" stroke-width="1.6"><path d="M3 17l5-6 4 3 6-8"/><path d="M15 6h4v4"/><path d="M3 21h18"/></svg>
-                <span class="nav-l">Рынок</span><span class="nav-s" id="nav-market-s">6 активов</span>
-            </button>
-            <button class="nav-btn" onclick="openSection('portfolio')">
-                <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="#ffc94d" stroke-width="1.6"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 12h18"/></svg>
-                <span class="nav-l">Портфель</span><span class="nav-s" id="nav-pf-s">0 позиций</span>
-            </button>
-            <button class="nav-btn" onclick="openSection('news')">
-                <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="#8ab4ff" stroke-width="1.6"><path d="M4 5h13v14H6a2 2 0 0 1-2-2V5z"/><path d="M17 8h3v9a2 2 0 0 1-2 2"/><path d="M7 9h7M7 12h7M7 15h5"/></svg>
-                <span class="nav-l">Новости</span><span class="nav-s">4 выпуска</span>
-            </button>
+        <div class="temp-nav">
+            <span class="temp-pill balance" id="temp-balance">баланс 7 000</span>
+            <button class="temp-pill" onclick="openSection('market')">Рынок</button>
+            <button class="temp-pill" onclick="openSection('portfolio')">Портфель</button>
+            <button class="temp-pill" onclick="openSection('news')">Новости</button>
         </div>
     </div>
 
@@ -411,7 +389,7 @@ HTML_TEMPLATE = """
         <div class="sec-dots"><div class="dots dots-clickable" id="nw-dots"></div></div>
     </div>
 </div>
-<div class="global-build">сборка 26.12 · 12</div>
+<div class="global-build">сборка 26.12 · 13</div>
 <div id="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button id="toast-undo" onclick="undoLast()" style="display:none">Отменить</button></div>
 
 <script>
@@ -421,9 +399,34 @@ HTML_TEMPLATE = """
     tg.setHeaderColor('#000000'); tg.setBackgroundColor('#000000');
     if (tg.disableVerticalSwipes) { tg.disableVerticalSwipes(); }
 
+    let fading = false;
     function nextScreen(id) {
-        document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.screen').forEach(el => {
+            el.classList.remove('active');
+            el.style.opacity = '';
+            el.style.transition = '';
+        });
         document.getElementById(id).classList.add('active');
+    }
+    function fadeTo(id) {
+        if (fading) return;
+        const cur = document.querySelector('.screen.active');
+        const nxt = document.getElementById(id);
+        if (!cur || cur === nxt) { nextScreen(id); return; }
+        fading = true;
+        nxt.style.opacity = '0';
+        nxt.classList.add('active');
+        void nxt.offsetWidth;
+        nxt.style.transition = 'opacity .5s ease';
+        cur.style.transition = 'opacity .5s ease';
+        nxt.style.opacity = '1';
+        cur.style.opacity = '0';
+        setTimeout(() => {
+            cur.classList.remove('active');
+            cur.style.opacity = ''; cur.style.transition = '';
+            nxt.style.opacity = ''; nxt.style.transition = '';
+            fading = false;
+        }, 520);
     }
     function openSection(name) {
         if (name === 'portfolio') renderPortfolio();
@@ -446,8 +449,7 @@ HTML_TEMPLATE = """
         });
     });
 
-    /* Движок ленты: палец 1:1, автозавершение 80%, магнит к краям, переход по точкам.
-       axis 'xy' добавляет вертикальный скролл внутри страницы (блокировка оси). */
+    /* Движок ленты: палец 1:1, автозавершение 80%, магнит к краям, переход по точкам. */
     function createSwipeTrack(opts) {
         const container = opts.container, track = opts.track;
         const slides = Array.prototype.slice.call(track.children);
@@ -506,7 +508,7 @@ HTML_TEMPLATE = """
         }, { passive: false });
         container.addEventListener('touchend', release, { passive: true });
         container.addEventListener('touchcancel', release, { passive: true });
-        window.addEventListener('resize', () => { W = container.clientWidth; offset = Math.min(offset, W); layout(); paint(false); });
+        window.addEventListener('resize', () => { W = container.clientWidth; offset = Math.min(offset, W); layout(); paint(false); fitNumber(); });
         layout(); paint(false);
         return {
             get index() { return index; },
@@ -522,7 +524,6 @@ HTML_TEMPLATE = """
         };
     }
 
-    /* Системный индикатор страниц */
     function makeDots(host, count, onPick) {
         host.innerHTML = '';
         const els = [];
@@ -763,8 +764,7 @@ HTML_TEMPLATE = """
         });
     }
     function refreshAll() {
-        document.getElementById('game-balance').textContent = fmt(S.balance);
-        document.getElementById('nav-pf-s').textContent = Object.keys(S.holdings).length + ' позиций';
+        document.getElementById('temp-balance').textContent = 'баланс ' + fmt(S.balance);
         renderPortfolio();
         updateLiveDOM();
     }
@@ -838,51 +838,38 @@ HTML_TEMPLATE = """
         emailInput.value = userEmail; sendBtn.disabled = false; codeInput.value = ''; setMsg('', true);
     }
 
-    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let welcomeBalance = 7000, welcomeTimer = null, welcomeRaf = null, welcomeActive = false;
-    const coinsBox = document.getElementById('w-coins'), welcomeSum = document.getElementById('welcome-sum'), progressFill = document.getElementById('w-progress-fill');
-    function makeCoin(size, left, top, still, dur, delay) {
-        const c = document.createElement('span');
-        c.className = 'w-coin' + (still ? ' still' : '');
-        c.style.width = size + 'px'; c.style.height = size + 'px'; c.style.left = left + '%';
-        if (still) { c.style.top = top + '%'; c.style.transform = 'rotate(' + Math.round(Math.random() * 360) + 'deg)'; }
-        else { c.style.animationDuration = dur + 's'; c.style.animationDelay = delay + 's'; }
-        const im = document.createElement('img'); im.src = '/static/coin_icon.png'; im.alt = '';
-        im.addEventListener('error', () => im.remove());
-        c.appendChild(im); return c;
-    }
-    function spawnCoins() {
-        coinsBox.innerHTML = '';
-        if (reduceMotion) { for (let i = 0; i < 10; i++) coinsBox.appendChild(makeCoin(20 + Math.round(Math.random() * 24), 4 + Math.random() * 90, 8 + Math.random() * 78, true, 0, 0)); return; }
-        for (let i = 0; i < 16; i++) coinsBox.appendChild(makeCoin(18 + Math.round(Math.random() * 26), 4 + Math.random() * 92, 0, false, 2.6 + Math.random() * 2.4, Math.random() * 1.6));
-    }
-    function countUp(target) {
-        if (welcomeRaf) cancelAnimationFrame(welcomeRaf);
-        if (reduceMotion) { welcomeSum.textContent = fmt(target); return; }
-        const t0 = performance.now(), dur = 1300;
-        function tick(now) {
-            const p = Math.min(1, (now - t0) / dur), eased = 1 - Math.pow(1 - p, 3);
-            welcomeSum.textContent = fmt(target * eased);
-            if (p < 1) welcomeRaf = requestAnimationFrame(tick);
+    /* Экран завершения: цифра в рамке эскиза, 5 секунд, микс 0.5 с в меню */
+    let welcomeBalance = 7000, welcomeTimer = null, welcomeActive = false;
+    const regNumBox = document.querySelector('.reg-num-box');
+    const regNum = document.getElementById('reg-num');
+    function fitNumber() {
+        if (!regNumBox || !regNum) return;
+        regNum.textContent = String(Math.round(welcomeBalance));
+        const bw = regNumBox.clientWidth, bh = regNumBox.clientHeight;
+        if (!bw || !bh) return;
+        let size = bh * 0.82;
+        regNum.style.fontSize = size + 'px';
+        let guard = 0;
+        while ((regNum.scrollWidth > bw * 0.96 || regNum.scrollHeight > bh * 0.96) && size > 8 && guard < 80) {
+            size *= 0.94;
+            regNum.style.fontSize = size + 'px';
+            guard++;
         }
-        welcomeRaf = requestAnimationFrame(tick);
     }
-    function leaveWelcome() {
-        welcomeActive = false; clearTimeout(welcomeTimer);
-        if (welcomeRaf) cancelAnimationFrame(welcomeRaf);
-        coinsBox.innerHTML = ''; welcomeSum.textContent = fmt(welcomeBalance);
-        nextScreen('game-screen');
-    }
-    function skipWelcome() { if (welcomeActive) leaveWelcome(); }
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitNumber);
     function showWelcome(balance) {
         welcomeBalance = balance;
-        document.getElementById('game-balance').textContent = fmt(balance);
-        nextScreen('welcome-screen'); welcomeActive = true;
-        spawnCoins(); countUp(balance);
-        progressFill.style.transition = 'none'; progressFill.style.width = '0%';
-        void progressFill.offsetWidth;
-        progressFill.style.transition = 'width 5s linear'; progressFill.style.width = '100%';
-        clearTimeout(welcomeTimer); welcomeTimer = setTimeout(leaveWelcome, 5000);
+        nextScreen('welcome-screen');
+        welcomeActive = true;
+        fitNumber();
+        clearTimeout(welcomeTimer);
+        welcomeTimer = setTimeout(() => { welcomeActive = false; fadeTo('game-screen'); }, 5000);
+    }
+    function skipWelcome() {
+        if (!welcomeActive) return;
+        welcomeActive = false;
+        clearTimeout(welcomeTimer);
+        fadeTo('game-screen');
     }
 </script>
 
@@ -899,7 +886,7 @@ HTML_TEMPLATE = """
     var vs = 'нет свойства';
     if (tg && tg.isVerticalSwipesEnabled !== undefined) vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     var rows = [
-      row('BUILD', '26.12-12'), row('url', location.href),
+      row('BUILD', '26.12-13'), row('url', location.href),
       row('platform', tg ? tg.platform : '?'), row('version', tg ? tg.version : '?'),
       row('isFullscreen', tg && tg.isFullscreen !== undefined ? tg.isFullscreen : 'нет свойства'),
       row('verticalSwipes', vs),
