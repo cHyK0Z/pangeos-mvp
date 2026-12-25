@@ -13,7 +13,12 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
-BUILD = "26.12-13"
+BUILD = "26.12-14"
+
+PROMO_BONUS = 1500
+PROMO_COUNT = 4
+REG_BONUS = 1000
+START_BALANCE = 7000
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 CODE_RE = re.compile(r"^\d{6}$")
@@ -54,6 +59,15 @@ async def health():
 @app.get("/version")
 async def version():
     return {"build": BUILD, "status": "ok"}
+
+@app.get("/api/config")
+async def config():
+    return {
+        "promo_bonus": PROMO_BONUS,
+        "promo_count": PROMO_COUNT,
+        "reg_bonus": REG_BONUS,
+        "start_balance": START_BALANCE,
+    }
 
 @app.post("/api/register/send")
 async def send_code(req: SendRequest):
@@ -107,7 +121,7 @@ async def verify_code(req: VerifyRequest):
         "user_id": user.get("id"),
         "email": user.get("email", email),
         "email_confirmed": bool(user.get("email_confirmed_at")),
-        "balance": 7000,
+        "balance": START_BALANCE,
     }
 
 HTML_TEMPLATE = """
@@ -133,8 +147,7 @@ HTML_TEMPLATE = """
             font-size: 11px; color: #c9c9c9; background: rgba(0,0,0,.62); border: 1px solid rgba(255,255,255,.14);
             padding: 4px 9px; border-radius: 999px; pointer-events: none; letter-spacing: .05em; }
 
-        /* Системный индикатор страниц: один серый цвет; текущая страница жирнее */
-        :root { --ind: 255,255,255; }
+        :root { --ind: 255,255,255; --pz-l: 36.4%; --pz-t: 49.3%; --pz-w: 27.2%; --pz-h: 3.9%; }
         .dots { display: flex; gap: 7px; justify-content: center; align-items: center;
             padding: 8px 13px; border-radius: 999px;
             background: linear-gradient(180deg, rgba(var(--ind),.14), rgba(var(--ind),.06)), rgba(18,18,18,.55);
@@ -147,7 +160,6 @@ HTML_TEMPLATE = """
         .dots-clickable .dot { cursor: pointer; touch-action: manipulation; }
         .dots-clickable .dot:not(.active):hover { background: rgba(var(--ind),.7); }
 
-        /* Полноэкранные авторские страницы */
         .full-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;
             pointer-events: none; transition: transform .12s ease; }
         .art-fallback { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
@@ -161,20 +173,26 @@ HTML_TEMPLATE = """
         #splash-screen { z-index: 100; background: #000; }
         video { width: 100%; height: 100%; object-fit: cover; }
 
+        /* Промо-лента: 4 промо + финальный баннер пятым слайдом, единая плёнка */
         #promo-slider { z-index: 90; position: relative; width: 100%; height: 100%; touch-action: pan-x; overflow: hidden; }
         #promo-track { position: absolute; inset: 0; will-change: transform; }
-        .slide { position: absolute; top: 0; width: 100%; height: 100%; overflow: hidden; box-shadow: -18px 0 44px rgba(0,0,0,.6); }
+        .slide { position: absolute; top: 0; width: 100%; height: 100%; overflow: hidden; box-shadow: -18px 0 44px rgba(0,0,0,.6); background: #000; }
         .slide img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
         .slide-fallback { background: radial-gradient(circle at 50% 35%, #10240c 0%, #000 75%); }
         .slide-fallback::after { content: attr(data-num); position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 96px; color: #ffc94d; opacity: .8; }
-        .promo-dots { position: absolute; bottom: env(safe-area-inset-bottom, 0px); left: 0; width: 100%; display: flex; justify-content: center; z-index: 5; pointer-events: none; }
-
-        /* Финальный баннер: авторский рисунок + невидимая зона кнопки по эскизу */
-        #final-banner { z-index: 80; background: #000; }
-        #final-banner:active .full-art { transform: scale(.995); }
+        .promo-num-box { position: absolute; left: var(--pz-l); top: var(--pz-t); width: var(--pz-w); height: var(--pz-h);
+            display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 4; }
+        .promo-num { font-weight: 600; color: #0ef426; line-height: 1; font-variant-numeric: tabular-nums;
+            letter-spacing: .02em; text-shadow: 0 0 18px rgba(14,244,38,.35); white-space: nowrap; }
+        .promo-dots { position: absolute; bottom: env(safe-area-inset-bottom, 0px); left: 0; width: 100%; display: flex; justify-content: center;
+            z-index: 5; pointer-events: none; transition: opacity .3s ease; }
         .tap-zone-reg { position: absolute; left: 17%; top: 50.1%; width: 67.6%; height: 9.8%;
             cursor: pointer; touch-action: manipulation; border-radius: 26px; z-index: 4; }
         .tap-zone-reg:focus-visible { outline: 2px solid #7ed957; outline-offset: 3px; }
+        .slide:active .full-art { transform: scale(.995); }
+        #cal-preview { position: absolute; left: var(--pz-l); top: var(--pz-t); width: var(--pz-w); height: var(--pz-h);
+            border: 2px dashed #0ef426; border-radius: 6px; pointer-events: none; z-index: 6; display: none;
+            box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 0 18px rgba(14,244,38,.35); }
 
         #reg-form { z-index: 70; background: #111; padding: 24px 20px calc(24px + env(safe-area-inset-bottom, 0px));
             justify-content: flex-start; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ffc94d rgba(255,255,255,.06); }
@@ -197,14 +215,12 @@ HTML_TEMPLATE = """
         .btn-secondary:disabled { background: #1d1d1d; color: #777; }
         .link-btn { margin-top: 14px; color: #8ab4ff; font-size: 14px; padding: 8px 12px; cursor: pointer; touch-action: manipulation; }
 
-        /* Экран завершения регистрации: авторский рисунок + цифра в рамке эскиза */
         #welcome-screen { z-index: 65; background: #000; cursor: pointer; overflow: hidden; }
         .reg-num-box { position: absolute; left: 36.4%; top: 49.3%; width: 27.2%; height: 3.9%;
             display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 4; }
         #reg-num { font-weight: 600; color: #0ef426; line-height: 1; font-variant-numeric: tabular-nums;
             letter-spacing: .02em; text-shadow: 0 0 18px rgba(14,244,38,.35); white-space: nowrap; }
 
-        /* Разделы: шапка, лента страниц, точки-переходы */
         .section { justify-content: flex-start; background: radial-gradient(circle at 50% 0%, #101c0c 0%, #0a0a0a 60%); }
         .sec-head { width: 100%; display: flex; align-items: center; gap: 12px;
             padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 10px; }
@@ -262,7 +278,6 @@ HTML_TEMPLATE = """
         .impact-chip { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #cfcfcf;
             padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); }
 
-        /* Главное меню: авторский рисунок-заглушка + временная навигация разделов */
         #game-screen { z-index: 60; background: radial-gradient(circle at 50% 20%, #101c0c 0%, #0a0a0a 70%); }
         .temp-nav { position: absolute; left: 0; right: 0; bottom: calc(10px + env(safe-area-inset-bottom, 0px));
             display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; z-index: 6; padding: 0 12px; }
@@ -271,6 +286,32 @@ HTML_TEMPLATE = """
             backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
         .temp-pill:active { transform: scale(.96); }
         .temp-pill.balance { color: #ffc94d; border-color: rgba(255,201,77,.45); cursor: default; font-variant-numeric: tabular-nums; }
+
+        /* Калибровка зоны +1500: живые ползунки,预览 рамка, экспорт конфига */
+        #cal-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 99996; display: none;
+            background: rgba(10,10,10,.96); border-top: 1px solid rgba(14,244,38,.4);
+            padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+            backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+        #cal-panel.show { display: block; }
+        .cal-title { font-size: 13px; color: #0ef426; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 10px; }
+        .cal-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+        .cal-l { width: 74px; font-size: 12px; color: #cfcfcf; }
+        .cal-row input[type=range] { flex: 1; margin: 0; padding: 0; height: 22px; background: transparent; border: none; box-shadow: none;
+            -webkit-appearance: none; appearance: none; touch-action: manipulation; }
+        .cal-row input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); }
+        .cal-row input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+            background: #0ef426; margin-top: -7px; box-shadow: 0 0 10px rgba(14,244,38,.6); cursor: pointer; }
+        .cal-row input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); }
+        .cal-row input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: none; border-radius: 50%; background: #0ef426; cursor: pointer; }
+        .cal-v { width: 52px; text-align: right; font-size: 12px; color: #0ef426; font-variant-numeric: tabular-nums; }
+        .cal-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+        .cal-btn { width: auto; padding: 9px 14px; font-size: 13px; border-radius: 999px; background: rgba(255,255,255,.08);
+            border: 1px solid rgba(255,255,255,.25); color: #e6e6e6; }
+        .cal-btn.green { background: rgba(14,244,38,.14); border-color: rgba(14,244,38,.5); color: #0ef426; }
+        #cal-out { width: 100%; margin-top: 10px; padding: 9px 10px; font-size: 12px; background: #161616; border: 1px solid rgba(255,255,255,.2);
+            color: #0ef426; border-radius: 8px; font-variant-numeric: tabular-nums; }
+        .cal-check { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: #cfcfcf; }
+        .cal-check input { width: auto; margin: 0; padding: 0; accent-color: #0ef426; }
 
         #toast { position: fixed; left: 50%; transform: translate(-50%, 20px); bottom: calc(64px + env(safe-area-inset-bottom, 0px));
             z-index: 99997; display: flex; align-items: center; gap: 12px; max-width: 92vw;
@@ -294,24 +335,25 @@ HTML_TEMPLATE = """
     </div>
     <div id="promo-slider" class="screen">
         <div id="promo-track">
-            <div class="slide"><img src="/static/promo_01.webp" alt=""></div>
-            <div class="slide"><img src="/static/promo_02.webp" alt=""></div>
-            <div class="slide"><img src="/static/promo_03.webp" alt=""></div>
-            <div class="slide"><img src="/static/promo_04.webp" alt=""></div>
+            <div class="slide"><img src="/static/promo_01.webp" alt=""><div class="promo-num-box"><span class="promo-num">+1500</span></div></div>
+            <div class="slide"><img src="/static/promo_02.webp" alt=""><div class="promo-num-box"><span class="promo-num">+1500</span></div></div>
+            <div class="slide"><img src="/static/promo_03.webp" alt=""><div class="promo-num-box"><span class="promo-num">+1500</span></div></div>
+            <div class="slide"><img src="/static/promo_04.webp" alt=""><div class="promo-num-box"><span class="promo-num">+1500</span></div></div>
+            <div class="slide" id="banner-slide">
+                <img class="full-art" src="/static/go_to_register.webp" alt=""
+                     onerror="this.style.display='none';document.getElementById('fb-banner').classList.add('show');">
+                <div class="tap-zone-reg" role="button" tabindex="0" aria-label="Вот нежданчик... захожу! — перейти к регистрации"
+                     onclick="nextScreen('reg-form')"
+                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();nextScreen('reg-form');}"></div>
+                <div id="fb-banner" class="art-fallback">
+                    <div class="fb-title">PanGeos</div>
+                    <div class="fb-sub">go_to_register.webp не загружен</div>
+                    <button class="fb-btn" onclick="nextScreen('reg-form')">Вот нежданчик... захожу!</button>
+                </div>
+            </div>
         </div>
-        <div class="promo-dots"><div class="dots" id="promo-dots-inner"></div></div>
-    </div>
-    <div id="final-banner" class="screen">
-        <img class="full-art" src="/static/go_to_register.webp" alt=""
-             onerror="this.style.display='none';document.getElementById('fb-banner').classList.add('show');">
-        <div class="tap-zone-reg" role="button" tabindex="0" aria-label="Вот нежданчик... захожу! — перейти к регистрации"
-             onclick="nextScreen('reg-form')"
-             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();nextScreen('reg-form');}"></div>
-        <div id="fb-banner" class="art-fallback">
-            <div class="fb-title">PanGeos</div>
-            <div class="fb-sub">go_to_register.webp не загружен</div>
-            <button class="fb-btn" onclick="nextScreen('reg-form')">Вот нежданчик... захожу!</button>
-        </div>
+        <div id="cal-preview"></div>
+        <div class="promo-dots" id="promo-dots-wrap"><div class="dots" id="promo-dots-inner"></div></div>
     </div>
     <div id="reg-form" class="screen">
         <div class="reg-inner">
@@ -389,8 +431,23 @@ HTML_TEMPLATE = """
         <div class="sec-dots"><div class="dots dots-clickable" id="nw-dots"></div></div>
     </div>
 </div>
-<div class="global-build">сборка 26.12 · 13</div>
+<div class="global-build">сборка 26.12 · 14</div>
 <div id="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button id="toast-undo" onclick="undoLast()" style="display:none">Отменить</button></div>
+
+<div id="cal-panel">
+    <div class="cal-title">Калибровка зоны +1500</div>
+    <div class="cal-row"><span class="cal-l">left %</span><input type="range" id="cal-l" min="0" max="90" step="0.1"><span class="cal-v" id="cal-lv"></span></div>
+    <div class="cal-row"><span class="cal-l">top %</span><input type="range" id="cal-t" min="0" max="95" step="0.1"><span class="cal-v" id="cal-tv"></span></div>
+    <div class="cal-row"><span class="cal-l">width %</span><input type="range" id="cal-w" min="5" max="100" step="0.1"><span class="cal-v" id="cal-wv"></span></div>
+    <div class="cal-row"><span class="cal-l">height %</span><input type="range" id="cal-h" min="1" max="30" step="0.1"><span class="cal-v" id="cal-hv"></span></div>
+    <label class="cal-check"><input type="checkbox" id="cal-frame" checked> показывать рамку на слайде</label>
+    <div class="cal-actions">
+        <button class="cal-btn" onclick="calReset()">Сброс</button>
+        <button class="cal-btn green" onclick="calCopy()">Скопировать конфиг</button>
+        <button class="cal-btn" onclick="calClose()">Закрыть</button>
+    </div>
+    <input id="cal-out" readonly onclick="this.select()">
+</div>
 
 <script>
     const tg = window.Telegram.WebApp;
@@ -442,6 +499,7 @@ HTML_TEMPLATE = """
     setTimeout(leaveSplash, 4000);
 
     document.querySelectorAll('#promo-track .slide img').forEach((img, i) => {
+        if (i >= 4) return;
         img.addEventListener('error', () => {
             img.style.display = 'none';
             img.parentElement.classList.add('slide-fallback');
@@ -449,7 +507,8 @@ HTML_TEMPLATE = """
         });
     });
 
-    /* Движок ленты: палец 1:1, автозавершение 80%, магнит к краям, переход по точкам. */
+    /* Движок ленты: палец 1:1, автозавершение 80%, магнит к краям.
+       Последний слайд не листается дальше: возврат к краю. */
     function createSwipeTrack(opts) {
         const container = opts.container, track = opts.track;
         const slides = Array.prototype.slice.call(track.children);
@@ -470,11 +529,12 @@ HTML_TEMPLATE = """
         }
         function commit() {
             if (mode === 'anim') return;
+            if (index >= slides.length - 1) { snapHome(); return; }
             mode = 'anim'; setOffset(W, true);
             settle(() => {
                 index++; offset = 0;
-                if (index >= slides.length) { mode = 'idle'; if (opts.onEnd) opts.onEnd(); return; }
-                layout(); paint(false); mode = 'idle'; if (opts.onChange) opts.onChange(index);
+                layout(); paint(false); mode = 'idle';
+                if (opts.onChange) opts.onChange(index);
             });
         }
         function snapHome() { if (mode === 'anim') return; mode = 'anim'; setOffset(0, true); settle(() => { mode = 'idle'; }); }
@@ -508,7 +568,7 @@ HTML_TEMPLATE = """
         }, { passive: false });
         container.addEventListener('touchend', release, { passive: true });
         container.addEventListener('touchcancel', release, { passive: true });
-        window.addEventListener('resize', () => { W = container.clientWidth; offset = Math.min(offset, W); layout(); paint(false); fitNumber(); });
+        window.addEventListener('resize', () => { W = container.clientWidth; offset = Math.min(offset, W); layout(); paint(false); fitAllNumbers(); });
         layout(); paint(false);
         return {
             get index() { return index; },
@@ -538,14 +598,98 @@ HTML_TEMPLATE = """
         return { set(i) { els.forEach((e, k) => e.classList.toggle('active', k === i)); } };
     }
 
+    const promoDotsWrap = document.getElementById('promo-dots-wrap');
     const promoDots = makeDots(document.getElementById('promo-dots-inner'), 4, null);
     const promo = createSwipeTrack({
         container: document.getElementById('promo-slider'),
         track: document.getElementById('promo-track'),
         threshold: 0.8, magnet: 0.5, axis: 'x',
-        onChange: i => promoDots.set(i),
-        onEnd: () => nextScreen('final-banner')
+        onChange: i => {
+            promoDots.set(Math.min(i, 3));
+            promoDotsWrap.style.opacity = i >= 4 ? '0' : '1';
+        }
     });
+
+    /* Системные цифры: +1500 на промо и 7000 на завершении */
+    let promoBonus = 1500;
+    const DEFAULT_ZONE = { l: 36.4, t: 49.3, w: 27.2, h: 3.9 };
+    let zone = Object.assign({}, DEFAULT_ZONE);
+    try { const z = JSON.parse(localStorage.getItem('pangeos_promo_zone')); if (z && typeof z.l === 'number') zone = z; } catch (e) {}
+    function applyZone() {
+        const r = document.documentElement.style;
+        r.setProperty('--pz-l', zone.l + '%');
+        r.setProperty('--pz-t', zone.t + '%');
+        r.setProperty('--pz-w', zone.w + '%');
+        r.setProperty('--pz-h', zone.h + '%');
+    }
+    function fitInto(box, el, text) {
+        el.textContent = text;
+        const bw = box.clientWidth, bh = box.clientHeight;
+        if (!bw || !bh) return;
+        let size = bh * 0.82;
+        el.style.fontSize = size + 'px';
+        let guard = 0;
+        while ((el.scrollWidth > bw * 0.96 || el.scrollHeight > bh * 0.96) && size > 8 && guard < 80) {
+            size *= 0.94;
+            el.style.fontSize = size + 'px';
+            guard++;
+        }
+    }
+    function fitPromoNumbers() {
+        document.querySelectorAll('.promo-num-box').forEach(box => {
+            fitInto(box, box.querySelector('.promo-num'), '+' + promoBonus);
+        });
+    }
+    let welcomeBalance = 7000;
+    const regNumBox = document.querySelector('.reg-num-box');
+    const regNum = document.getElementById('reg-num');
+    function fitRegNumber() { fitInto(regNumBox, regNum, String(Math.round(welcomeBalance))); }
+    function fitAllNumbers() { fitPromoNumbers(); fitRegNumber(); }
+    applyZone();
+    fitAllNumbers();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAllNumbers);
+    fetch('/api/config').then(r => r.json()).then(c => {
+        if (typeof c.promo_bonus === 'number') promoBonus = c.promo_bonus;
+        if (typeof c.start_balance === 'number') welcomeBalance = c.start_balance;
+        fitAllNumbers();
+    }).catch(() => {});
+
+    /* Калибровка зоны */
+    const calPanel = document.getElementById('cal-panel');
+    const calPreview = document.getElementById('cal-preview');
+    const calOut = document.getElementById('cal-out');
+    const calInputs = { l: document.getElementById('cal-l'), t: document.getElementById('cal-t'), w: document.getElementById('cal-w'), h: document.getElementById('cal-h') };
+    const calVals = { l: document.getElementById('cal-lv'), t: document.getElementById('cal-tv'), w: document.getElementById('cal-wv'), h: document.getElementById('cal-hv') };
+    function calSync() {
+        Object.keys(calInputs).forEach(k => { calInputs[k].value = zone[k]; calVals[k].textContent = zone[k].toFixed(1); });
+        calOut.value = JSON.stringify(zone);
+        applyZone();
+        fitPromoNumbers();
+        try { localStorage.setItem('pangeos_promo_zone', JSON.stringify(zone)); } catch (e) {}
+    }
+    Object.keys(calInputs).forEach(k => {
+        calInputs[k].addEventListener('input', () => { zone[k] = parseFloat(calInputs[k].value); calSync(); });
+    });
+    document.getElementById('cal-frame').addEventListener('change', e => {
+        calPreview.style.display = e.target.checked && calPanel.classList.contains('show') ? 'block' : 'none';
+    });
+    function calOpen() {
+        calPanel.classList.add('show');
+        calPreview.style.display = document.getElementById('cal-frame').checked ? 'block' : 'none';
+        calSync();
+    }
+    function calClose() {
+        calPanel.classList.remove('show');
+        calPreview.style.display = 'none';
+    }
+    function calReset() { zone = Object.assign({}, DEFAULT_ZONE); calSync(); }
+    function calCopy() {
+        const txt = JSON.stringify(zone);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(txt).then(() => toast('Конфиг скопирован: ' + txt, 'ok', false))
+                .catch(() => { calOut.select(); toast('Выделите и скопируйте поле ниже', 'warn', false); });
+        } else { calOut.select(); toast('Выделите и скопируйте поле ниже', 'warn', false); }
+    }
 
     /* Данные и состояние экономики */
     const ASSETS = [
@@ -838,30 +982,13 @@ HTML_TEMPLATE = """
         emailInput.value = userEmail; sendBtn.disabled = false; codeInput.value = ''; setMsg('', true);
     }
 
-    /* Экран завершения: цифра в рамке эскиза, 5 секунд, микс 0.5 с в меню */
-    let welcomeBalance = 7000, welcomeTimer = null, welcomeActive = false;
-    const regNumBox = document.querySelector('.reg-num-box');
-    const regNum = document.getElementById('reg-num');
-    function fitNumber() {
-        if (!regNumBox || !regNum) return;
-        regNum.textContent = String(Math.round(welcomeBalance));
-        const bw = regNumBox.clientWidth, bh = regNumBox.clientHeight;
-        if (!bw || !bh) return;
-        let size = bh * 0.82;
-        regNum.style.fontSize = size + 'px';
-        let guard = 0;
-        while ((regNum.scrollWidth > bw * 0.96 || regNum.scrollHeight > bh * 0.96) && size > 8 && guard < 80) {
-            size *= 0.94;
-            regNum.style.fontSize = size + 'px';
-            guard++;
-        }
-    }
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitNumber);
+    /* Экран завершения: 5 секунд, микс 0.5 с в меню */
+    let welcomeTimer = null, welcomeActive = false;
     function showWelcome(balance) {
         welcomeBalance = balance;
         nextScreen('welcome-screen');
         welcomeActive = true;
-        fitNumber();
+        fitRegNumber();
         clearTimeout(welcomeTimer);
         welcomeTimer = setTimeout(() => { welcomeActive = false; fadeTo('game-screen'); }, 5000);
     }
@@ -878,15 +1005,22 @@ HTML_TEMPLATE = """
 (function () {
   var tg = window.Telegram && window.Telegram.WebApp;
   var box = document.createElement('div');
-  box.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99999;max-width:92vw;background:rgba(0,0,0,0.88);color:#7CFC00;font:300 12px/1.6 Inter, sans-serif;padding:10px 12px;border:1px solid #7CFC00;border-radius:8px;display:none;white-space:pre-wrap;pointer-events:none;';
+  box.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99999;max-width:92vw;background:rgba(0,0,0,0.88);color:#7CFC00;font:300 12px/1.6 Inter, sans-serif;padding:10px 12px;border:1px solid #7CFC00;border-radius:8px;display:none;white-space:pre-wrap;';
   document.body.appendChild(box);
+  var txt = document.createElement('div');
+  box.appendChild(txt);
+  var btn = document.createElement('button');
+  btn.textContent = 'Калибровка +1500';
+  btn.style.cssText = 'margin-top:8px;width:auto;padding:7px 12px;font-size:12px;border-radius:999px;background:rgba(14,244,38,.14);border:1px solid rgba(14,244,38,.5);color:#0ef426;cursor:pointer;';
+  btn.addEventListener('click', function () { box.style.display = 'none'; calOpen(); });
+  box.appendChild(btn);
   function row(name, val) { return name + ': ' + val; }
   function render() {
     var cs = getComputedStyle(document.documentElement);
     var vs = 'нет свойства';
     if (tg && tg.isVerticalSwipesEnabled !== undefined) vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     var rows = [
-      row('BUILD', '26.12-13'), row('url', location.href),
+      row('BUILD', '26.12-14'), row('url', location.href),
       row('platform', tg ? tg.platform : '?'), row('version', tg ? tg.version : '?'),
       row('isFullscreen', tg && tg.isFullscreen !== undefined ? tg.isFullscreen : 'нет свойства'),
       row('verticalSwipes', vs),
@@ -895,7 +1029,7 @@ HTML_TEMPLATE = """
       row('safeAreaTop', cs.getPropertyValue('--tg-safe-area-inset-top') || '0'),
       row('contentSafeTop', cs.getPropertyValue('--tg-content-safe-area-inset-top') || '0')
     ];
-    box.textContent = rows.join(String.fromCharCode(10));
+    txt.textContent = rows.join(String.fromCharCode(10));
   }
   var taps = 0, timer = null;
   document.addEventListener('touchend', function (e) {
@@ -904,7 +1038,11 @@ HTML_TEMPLATE = """
     if (t.clientX < 70 && t.clientY < 70) {
       taps = taps + 1; clearTimeout(timer);
       timer = setTimeout(function () { taps = 0; }, 1500);
-      if (taps >= 3) { taps = 0; render(); box.style.display = box.style.display === 'none' ? 'block' : 'none'; }
+      if (taps >= 3) {
+        taps = 0; render();
+        box.style.display = box.style.display === 'none' ? 'block' : 'none';
+        box.style.pointerEvents = box.style.display === 'none' ? 'none' : 'auto';
+      }
     }
   }, { passive: true });
   if (tg) {
