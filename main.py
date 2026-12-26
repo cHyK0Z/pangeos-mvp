@@ -13,7 +13,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
-BUILD = "26.12-23"
+BUILD = "26.12-25"
 
 PROMO_BONUS = 1500
 PROMO_COUNT = 4
@@ -147,7 +147,9 @@ HTML_TEMPLATE = """
             font-size: 11px; color: #c9c9c9; background: rgba(0,0,0,.62); border: 1px solid rgba(255,255,255,.14);
             padding: 4px 9px; border-radius: 999px; pointer-events: none; letter-spacing: .05em; }
 
-        :root { --ind: 255,255,255; --pz-l: 26.2%; --pz-t: 85.3%; --pz-w: 47.6%; --pz-h: 7.31%; }
+        :root { --ind: 255,255,255;
+            --pz-l: 26.2%; --pz-t: 85.3%; --pz-w: 47.6%; --pz-h: 7.31%;
+            --bz-l: 18.2%; --bz-t: 58.4%; --bz-w: 64.4%; --bz-h: 8.8%; }
         .dots { display: flex; gap: 7px; justify-content: center; align-items: center;
             padding: 8px 13px; border-radius: 999px;
             background: linear-gradient(180deg, rgba(var(--ind),.14), rgba(var(--ind),.06)), rgba(18,18,18,.55);
@@ -185,13 +187,16 @@ HTML_TEMPLATE = """
             letter-spacing: .02em; text-shadow: 0 0 18px rgba(14,244,38,.35); white-space: nowrap; display: block; }
         .promo-dots { position: absolute; bottom: env(safe-area-inset-bottom, 0px); left: 0; width: 100%; display: flex; justify-content: center;
             z-index: 5; pointer-events: none; transition: opacity .3s ease; }
-        .tap-zone-reg { position: absolute; left: 17%; top: 50.1%; width: 67.6%; height: 9.8%;
+        .tap-zone-reg { position: absolute; left: var(--bz-l); top: var(--bz-t); width: var(--bz-w); height: var(--bz-h);
             cursor: pointer; touch-action: manipulation; border-radius: 26px; z-index: 4; }
         .tap-zone-reg:focus-visible { outline: 2px solid #7ed957; outline-offset: 3px; }
         .slide:active .full-art { transform: scale(.995); }
         #cal-preview { position: absolute; left: var(--pz-l); top: var(--pz-t); width: var(--pz-w); height: var(--pz-h);
             border: 2px dashed #0ef426; border-radius: 6px; pointer-events: none; z-index: 6; display: none;
             box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 0 18px rgba(14,244,38,.35); }
+        #cal-btn-preview { position: absolute; left: var(--bz-l); top: var(--bz-t); width: var(--bz-w); height: var(--bz-h);
+            border: 2px dashed #ffc94d; border-radius: 26px; pointer-events: none; z-index: 6; display: none;
+            box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 0 18px rgba(255,201,77,.35); }
 
         /* Регистрация: авторская сцена и форма */
         #reg-form { z-index: 70; background: #050605; justify-content: flex-start; overflow-y: auto;
@@ -340,11 +345,19 @@ HTML_TEMPLATE = """
         .temp-pill.balance { color: #ffc94d; border-color: rgba(255,201,77,.45); cursor: default; font-variant-numeric: tabular-nums; }
 
         #cal-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 99996; display: none;
+            max-height: 64vh; overflow-y: auto;
             background: rgba(10,10,10,.96); border-top: 1px solid rgba(14,244,38,.4);
             padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px));
-            backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+            backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+            scrollbar-width: thin; scrollbar-color: #0ef426 rgba(255,255,255,.06); }
+        #cal-panel::-webkit-scrollbar { width: 6px; }
+        #cal-panel::-webkit-scrollbar-track { background: rgba(255,255,255,.06); }
+        #cal-panel::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #0ef426, #7ed957); border-radius: 3px; }
+        #cal-panel::-webkit-scrollbar-thumb:hover { background: #b6ffc4; }
         #cal-panel.show { display: block; }
         .cal-title { font-size: 13px; color: #0ef426; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 10px; }
+        .cal-group-title { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: #8a8a8a; margin: 14px 0 6px; }
+        .cal-group-title.first { margin-top: 0; }
         .cal-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
         .cal-l { width: 74px; font-size: 12px; color: #cfcfcf; }
         .cal-row input[type=range] { flex: 1; margin: 0; padding: 0; height: 22px; background: transparent; border: none; box-shadow: none;
@@ -354,8 +367,11 @@ HTML_TEMPLATE = """
             background: #0ef426; margin-top: -7px; box-shadow: 0 0 10px rgba(14,244,38,.6); cursor: pointer; }
         .cal-row input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); }
         .cal-row input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: none; border-radius: 50%; background: #0ef426; cursor: pointer; }
+        .cal-row.btn-zone input[type=range]::-webkit-slider-thumb { background: #ffc94d; box-shadow: 0 0 10px rgba(255,201,77,.6); }
+        .cal-row.btn-zone input[type=range]::-moz-range-thumb { background: #ffc94d; }
         .cal-v { width: 52px; text-align: right; font-size: 12px; color: #0ef426; font-variant-numeric: tabular-nums; }
-        .cal-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+        .cal-row.btn-zone .cal-v { color: #ffc94d; }
+        .cal-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
         .cal-btn { width: auto; padding: 9px 14px; font-size: 13px; border-radius: 999px; background: rgba(255,255,255,.08);
             border: 1px solid rgba(255,255,255,.25); color: #e6e6e6; }
         .cal-btn.green { background: rgba(14,244,38,.14); border-color: rgba(14,244,38,.5); color: #0ef426; }
@@ -363,6 +379,8 @@ HTML_TEMPLATE = """
             color: #0ef426; border-radius: 8px; font-variant-numeric: tabular-nums; }
         .cal-check { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: #cfcfcf; }
         .cal-check input { width: auto; margin: 0; padding: 0; accent-color: #0ef426; }
+        .cal-check.amber input { accent-color: #ffc94d; }
+        .cal-hint { font-size: 11px; color: #666; line-height: 1.5; margin-top: 8px; }
 
         #toast { position: fixed; left: 50%; transform: translate(-50%, 20px); bottom: calc(64px + env(safe-area-inset-bottom, 0px));
             z-index: 99997; display: flex; align-items: center; gap: 12px; max-width: 92vw;
@@ -398,6 +416,7 @@ HTML_TEMPLATE = """
                 <div class="tap-zone-reg" role="button" tabindex="0" aria-label="Вот нежданчик... захожу! — перейти к регистрации"
                      onclick="nextScreen('reg-form')"
                      onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();nextScreen('reg-form');}"></div>
+                <div id="cal-btn-preview"></div>
                 <div id="fb-banner" class="art-fallback">
                     <div class="fb-title">PanGeos</div>
                     <div class="fb-sub">go_to_register.webp не загружен</div>
@@ -506,24 +525,35 @@ HTML_TEMPLATE = """
         <div class="sec-dots"><div class="dots dots-clickable" id="nw-dots"></div></div>
     </div>
 </div>
-<div class="global-build">сборка 26.12 · 23</div>
+<div class="global-build">сборка 26.12 · 25</div>
 <div id="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button id="toast-undo" onclick="undoLast()" style="display:none">Отменить</button></div>
 
 <div id="cal-panel">
-    <div class="cal-title">Калибровка зоны +1500</div>
+    <div class="cal-title">Калибровка зон</div>
+
+    <div class="cal-group-title first">Пометка +1500</div>
     <div class="cal-row"><span class="cal-l">size %</span><input type="range" id="cal-s" min="40" max="300" step="1"><span class="cal-v" id="cal-sv"></span></div>
     <div class="cal-row"><span class="cal-l">spacing px</span><input type="range" id="cal-k" min="-6" max="6" step="0.5"><span class="cal-v" id="cal-kv"></span></div>
     <div class="cal-row"><span class="cal-l">left %</span><input type="range" id="cal-l" min="0" max="90" step="0.1"><span class="cal-v" id="cal-lv"></span></div>
     <div class="cal-row"><span class="cal-l">top %</span><input type="range" id="cal-t" min="0" max="95" step="0.1"><span class="cal-v" id="cal-tv"></span></div>
     <div class="cal-row"><span class="cal-l">width %</span><input type="range" id="cal-w" min="5" max="100" step="0.1"><span class="cal-v" id="cal-wv"></span></div>
     <div class="cal-row"><span class="cal-l">height %</span><input type="range" id="cal-h" min="1" max="30" step="0.1"><span class="cal-v" id="cal-hv"></span></div>
-    <label class="cal-check"><input type="checkbox" id="cal-frame" checked> показывать рамку на слайде</label>
+    <label class="cal-check"><input type="checkbox" id="cal-frame" checked> рамка пометки на промо-слайде</label>
+
+    <div class="cal-group-title">Кнопка «Вот нежданчик... захожу!»</div>
+    <div class="cal-row btn-zone"><span class="cal-l">left %</span><input type="range" id="cal-bl" min="0" max="90" step="0.1"><span class="cal-v" id="cal-blv"></span></div>
+    <div class="cal-row btn-zone"><span class="cal-l">top %</span><input type="range" id="cal-bt" min="0" max="95" step="0.1"><span class="cal-v" id="cal-btv"></span></div>
+    <div class="cal-row btn-zone"><span class="cal-l">width %</span><input type="range" id="cal-bw" min="5" max="100" step="0.1"><span class="cal-v" id="cal-bwv"></span></div>
+    <div class="cal-row btn-zone"><span class="cal-l">height %</span><input type="range" id="cal-bh" min="1" max="30" step="0.1"><span class="cal-v" id="cal-bhv"></span></div>
+    <label class="cal-check amber"><input type="checkbox" id="cal-btn-frame" checked> рамка кнопки (видна на финальном баннере)</label>
+
     <div class="cal-actions">
         <button class="cal-btn" onclick="calReset()">Сброс</button>
         <button class="cal-btn green" onclick="calCopy()">Скопировать конфиг</button>
         <button class="cal-btn" onclick="calClose()">Закрыть</button>
     </div>
     <input id="cal-out" readonly onclick="this.select()">
+    <div class="cal-hint">Значения применяются сразу и сохраняются на устройстве. Скопируй конфиг и пришли его — он станет значением по умолчанию в коде.</div>
 </div>
 
 <script>
@@ -687,14 +717,24 @@ HTML_TEMPLATE = """
 
     let promoBonus = 1500;
     const DEFAULT_ZONE = { l: 26.2, t: 85.3, w: 47.6, h: 7.31, s: 102, k: -2 };
+    const DEFAULT_BTN_ZONE = { l: 18.2, t: 58.4, w: 64.4, h: 8.8 };
     let zone = Object.assign({}, DEFAULT_ZONE);
+    let btnZone = Object.assign({}, DEFAULT_BTN_ZONE);
     try { const z = JSON.parse(localStorage.getItem('pangeos_promo_zone_v7')); if (z && typeof z.l === 'number') zone = Object.assign({}, DEFAULT_ZONE, z); } catch (e) {}
+    try { const b = JSON.parse(localStorage.getItem('pangeos_btn_zone_v2')); if (b && typeof b.l === 'number') btnZone = Object.assign({}, DEFAULT_BTN_ZONE, b); } catch (e) {}
     function applyZone() {
         const r = document.documentElement.style;
         r.setProperty('--pz-l', zone.l + '%');
         r.setProperty('--pz-t', zone.t + '%');
         r.setProperty('--pz-w', zone.w + '%');
         r.setProperty('--pz-h', zone.h + '%');
+    }
+    function applyBtnZone() {
+        const r = document.documentElement.style;
+        r.setProperty('--bz-l', btnZone.l + '%');
+        r.setProperty('--bz-t', btnZone.t + '%');
+        r.setProperty('--bz-w', btnZone.w + '%');
+        r.setProperty('--bz-h', btnZone.h + '%');
     }
     function promoBaseSize() {
         return Math.min(window.innerHeight * 0.040, window.innerWidth * 0.088);
@@ -736,6 +776,7 @@ HTML_TEMPLATE = """
     function fitRegNumber() { fitInto(regNumBox, regNum, String(Math.round(welcomeBalance)), 0.82); }
     function fitAllNumbers() { fitPromoNumbers(); fitRegNumber(); }
     applyZone();
+    applyBtnZone();
     fitAllNumbers();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAllNumbers);
     fetch('/api/config').then(r => r.json()).then(c => {
@@ -746,39 +787,65 @@ HTML_TEMPLATE = """
 
     const calPanel = document.getElementById('cal-panel');
     const calPreview = document.getElementById('cal-preview');
+    const calBtnPreview = document.getElementById('cal-btn-preview');
     const calOut = document.getElementById('cal-out');
-    const calInputs = { s: document.getElementById('cal-s'), k: document.getElementById('cal-k'), l: document.getElementById('cal-l'), t: document.getElementById('cal-t'), w: document.getElementById('cal-w'), h: document.getElementById('cal-h') };
-    const calVals = { s: document.getElementById('cal-sv'), k: document.getElementById('cal-kv'), l: document.getElementById('cal-lv'), t: document.getElementById('cal-tv'), w: document.getElementById('cal-wv'), h: document.getElementById('cal-hv') };
+    const calFrame = document.getElementById('cal-frame');
+    const calBtnFrame = document.getElementById('cal-btn-frame');
+    const promoInputs = { s: document.getElementById('cal-s'), k: document.getElementById('cal-k'), l: document.getElementById('cal-l'), t: document.getElementById('cal-t'), w: document.getElementById('cal-w'), h: document.getElementById('cal-h') };
+    const promoVals = { s: document.getElementById('cal-sv'), k: document.getElementById('cal-kv'), l: document.getElementById('cal-lv'), t: document.getElementById('cal-tv'), w: document.getElementById('cal-wv'), h: document.getElementById('cal-hv') };
+    const btnInputs = { l: document.getElementById('cal-bl'), t: document.getElementById('cal-bt'), w: document.getElementById('cal-bw'), h: document.getElementById('cal-bh') };
+    const btnVals = { l: document.getElementById('cal-blv'), t: document.getElementById('cal-btv'), w: document.getElementById('cal-bwv'), h: document.getElementById('cal-bhv') };
+
     function calSync() {
-        Object.keys(calInputs).forEach(k => {
-            calInputs[k].value = zone[k];
-            calVals[k].textContent = (k === 's' ? Math.round(zone[k]) : zone[k].toFixed(1));
+        Object.keys(promoInputs).forEach(k => {
+            promoInputs[k].value = zone[k];
+            promoVals[k].textContent = (k === 's' ? Math.round(zone[k]) : zone[k].toFixed(1));
         });
-        calOut.value = JSON.stringify(zone);
+        Object.keys(btnInputs).forEach(k => {
+            btnInputs[k].value = btnZone[k];
+            btnVals[k].textContent = btnZone[k].toFixed(1);
+        });
+        calOut.value = JSON.stringify({ promo: zone, button: btnZone });
         applyZone();
+        applyBtnZone();
         fitPromoNumbers();
-        try { localStorage.setItem('pangeos_promo_zone_v7', JSON.stringify(zone)); } catch (e) {}
+        try {
+            localStorage.setItem('pangeos_promo_zone_v7', JSON.stringify(zone));
+            localStorage.setItem('pangeos_btn_zone_v2', JSON.stringify(btnZone));
+        } catch (e) {}
     }
-    Object.keys(calInputs).forEach(k => {
-        calInputs[k].addEventListener('input', () => { zone[k] = parseFloat(calInputs[k].value); calSync(); });
+    Object.keys(promoInputs).forEach(k => {
+        promoInputs[k].addEventListener('input', () => { zone[k] = parseFloat(promoInputs[k].value); calSync(); });
     });
-    document.getElementById('cal-frame').addEventListener('change', e => {
-        calPreview.style.display = e.target.checked && calPanel.classList.contains('show') ? 'block' : 'none';
+    Object.keys(btnInputs).forEach(k => {
+        btnInputs[k].addEventListener('input', () => { btnZone[k] = parseFloat(btnInputs[k].value); calSync(); });
+    });
+    calFrame.addEventListener('change', () => {
+        calPreview.style.display = calFrame.checked && calPanel.classList.contains('show') ? 'block' : 'none';
+    });
+    calBtnFrame.addEventListener('change', () => {
+        calBtnPreview.style.display = calBtnFrame.checked && calPanel.classList.contains('show') ? 'block' : 'none';
     });
     function calOpen() {
         calPanel.classList.add('show');
-        calPreview.style.display = document.getElementById('cal-frame').checked ? 'block' : 'none';
+        calPreview.style.display = calFrame.checked ? 'block' : 'none';
+        calBtnPreview.style.display = calBtnFrame.checked ? 'block' : 'none';
         calSync();
     }
     function calClose() {
         calPanel.classList.remove('show');
         calPreview.style.display = 'none';
+        calBtnPreview.style.display = 'none';
     }
-    function calReset() { zone = Object.assign({}, DEFAULT_ZONE); calSync(); }
+    function calReset() {
+        zone = Object.assign({}, DEFAULT_ZONE);
+        btnZone = Object.assign({}, DEFAULT_BTN_ZONE);
+        calSync();
+    }
     function calCopy() {
-        const txt = JSON.stringify(zone);
+        const txt = JSON.stringify({ promo: zone, button: btnZone });
         if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(txt).then(() => toast('Конфиг скопирован: ' + txt, 'ok', false))
+            navigator.clipboard.writeText(txt).then(() => toast('Конфиг скопирован', 'ok', false))
                 .catch(() => { calOut.select(); toast('Выделите и скопируйте поле ниже', 'warn', false); });
         } else { calOut.select(); toast('Выделите и скопируйте поле ниже', 'warn', false); }
     }
@@ -1096,7 +1163,7 @@ HTML_TEMPLATE = """
         if (!isResend && !/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(emailVal)) {
             setMsg('Похоже, в адресе опечатка', 'bad'); emailField.classList.add('bad'); return;
         }
-        setBusy(btn, true, isResend ? 'Отправляем…' : 'Отправляем…', isResend ? 'Отправить код повторно' : 'Получить код');
+        setBusy(btn, true, 'Отправляем…', isResend ? 'Отправить код повторно' : 'Получить код');
         try {
             const res = await fetch('/api/register/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: emailVal }) });
             const data = await res.json();
@@ -1177,9 +1244,9 @@ HTML_TEMPLATE = """
   var txt = document.createElement('div');
   box.appendChild(txt);
   var btn = document.createElement('button');
-  btn.textContent = 'Калибровка +1500';
+  btn.textContent = 'Калибровка зон';
   btn.style.cssText = 'margin-top:8px;width:auto;padding:7px 12px;font-size:12px;border-radius:999px;background:rgba(14,244,38,.14);border:1px solid rgba(14,244,38,.5);color:#0ef426;cursor:pointer;';
-  btn.addEventListener('click', function () { box.style.display = 'none'; calOpen(); });
+  btn.addEventListener('click', function () { box.style.display = 'none'; box.style.pointerEvents = 'none'; calOpen(); });
   box.appendChild(btn);
   function row(name, val) { return name + ': ' + val; }
   function render() {
@@ -1187,7 +1254,7 @@ HTML_TEMPLATE = """
     var vs = 'нет свойства';
     if (tg && tg.isVerticalSwipesEnabled !== undefined) vs = tg.isVerticalSwipesEnabled ? 'ВКЛЮЧЕНЫ' : 'ОТКЛЮЧЕНЫ';
     var rows = [
-      row('BUILD', '26.12-23'), row('url', location.href),
+      row('BUILD', '26.12-25'), row('url', location.href),
       row('platform', tg ? tg.platform : '?'), row('version', tg ? tg.version : '?'),
       row('isFullscreen', tg && tg.isFullscreen !== undefined ? tg.isFullscreen : 'нет свойства'),
       row('verticalSwipes', vs),
